@@ -1,490 +1,481 @@
-# Quanta-Mentals · Earnings Call Sentiment Analytics — Version 2: the story edition
+# Can we hear the stock move before it happens?
 
-> **Version 2.** This repository is the executive, story-first edition of the app. The analysis, data and pipeline are the same as
-> version 1 ([`ranadera/mma_earnings-call-sentiment`](https://github.com/ranadera/mma_earnings-call-sentiment)); only the presentation differs.
->
-> - **The story** (home page, `views/story.py`): one page an executive can read in about three minutes. Seven chapters: the question and the
->   short answer, what we listened to, script vs. live Q&A, banks vs. tech language, did the market listen, can you trade it, and what it means.
->   **Every headline, number and verdict is computed from `data/` when the page loads**; nothing is typed in by hand. If the data cannot support a
->   claim (too few calls, no prices, model not trained), the chapter says so instead.
-> - **Try it:** *Analyze a call* opens in **Story mode** (`call_story.py`): the uploaded call told in plain language — a one-sentence summary,
->   what happened (words, speakers, questions), the most upbeat and most cautious management sentences quoted word for word from the file,
->   the overall mood against peers, script vs. live Q&A, what analysts pushed on (with the toughest question), how the stock reacted, and three
->   takeaways. Every sentence is a fixed template filled with computed numbers; no AI writes it. A switch at the top shows the **Full analysis**,
->   unchanged from version 1. Prof. Mehmet's bonus take (switch in `features.py`) appears in both views.
-> - **Details:** every version 1 page (Overview, Benchmark explorer, Market reaction, Stock reports, Method & decisions), unchanged.
-> - **Data updates:** the private transcripts workflow publishes the same derived scores to both repositories, so the two apps always show the same numbers.
-> - **Link back to version 1:** set `V1_APP_URL` in `features.py`.
->
->
-> **Version 2 add-ons and how to roll them back** (each is independent):
-> - **Pre-call window:** `PRE_WINDOW_DAYS = 5` in `features.py` shows the 5 trading days before the call instead of the month before.
->   Set it to `21` to go back to the original month.
-> - **First reaction vs. readjustment:** splits the 2-day reaction into the overnight jump (last close to next open) and the first
->   trading session (open to close), each against the market, using daily open/close prices (no intraday data needed). Files:
->   `gap_view.py`, `pipeline/gap_study.py`, `data/report_timing.csv`, `data/gap_study.csv`, `.github/workflows/gap-study.yml`
->   (rebuilds the data whenever the call scores change). Set `SHOW_GAP_STUDY = False` in `features.py` to hide it; delete those
->   files to remove it. Limit: with daily data the overnight jump contains the release and usually the call too.
-> - **QR code and sample calls:** the Analyze page shows a QR code (`qr_card.py`, switch `SHOW_QR`; set `APP_URL` in `features.py`
->   to the public link) and a **Try a sample call** button that loads one of three synthetic practice transcripts in `samples/`
->   (invented wording, real ticker and date, so the real stock reaction is shown).
-> - **Benchmark explorer (team feedback):** sectors first, a three-method comparison (bank-vs-tech gap and link to the 2-day move),
->   ranking by any method, script-vs-live and management-vs-analyst change bars, an average Q&A-start marker (`qa_start`, saved by the
->   pipeline) and stacked over-time charts by sector. Set `EXPLORER_V2 = False` in `features.py` to show the original page
->   (`views/explorer_classic.py`).
-> - **Tone vs. the company's usual and timing (Section 5 feedback):** `tone_vs_usual` = a call's overall score minus the average of the
->   same company's earlier calls only (no look-ahead). Shown on the story page (chapter 5), in Story mode and as a row in the Market
->   reaction strategy table, which now labels its windows (days +2 to +5, +2 to +21) and adds 'bet against the overnight jump'.
->   Set `SHOW_TONE_SURPRISE = False` in `features.py` to hide the tone comparison.
-> - **Full rollback:** the branch `backup/v2-before-gap-study` holds version 2 exactly as it was before these add-ons.
->
-> Everything below describes the shared method and pipeline.
+### Earnings call sentiment analytics · Quanta-Mentals · Group 9 · MMA 823: Analytics for Financial Markets
+Smith School of Business, Queen's University
 
-**MMA 823: Analytics for Financial Markets** · Smith School of Business, Queen's University
-**Group 9:** Tanushi Khanna · Hannah Kwan · Joanna McFarlane · Shalini Prakash · Rushi Ranade · Jordan Sherwood
+**Team:** Tanushi Khanna · Hannah Kwan · Joanna McFarlane · Shalini Prakash · Rushi Ranade · Jordan Sherwood
 
-> **Research question.** Does the *language* of a quarterly earnings call, beyond the reported numbers, carry information about how the stock moves next? We build a repeatable pipeline that reads earnings call transcripts, measures sentiment in several ways, separates the scripted presentation from the live Q&A, and tests the signals against stock returns around each call.
+> Every quarter, a public company publishes its results and then holds an earnings call: management reads a prepared script, then answers
+> analysts' questions live. We measured **how management sounds** on 92 of these calls and tested **whether the stock follows**.
+>
+> **Short answer:** tone on its own is a coin flip (the stock followed it in 30 of 62 calls). But tone is not just an echo of the numbers:
+> when a company sounds **more upbeat than its usual self**, its stock tends to do better over the following month, **even after allowing
+> for the earnings surprise** (p = 0.008). Markets are not just numbers; they are people reacting.
 
-Research prototype built for a course project. **Not investment advice.**
+This repository holds the complete project: the Streamlit app (an executive, story-first presentation of the analysis), the code that reads
+and scores transcripts, the automated data pipeline and the derived data. Licensed transcripts are **not** included (see [Data](#3-data)).
 
 ---
 
 ## Contents
 
-1. [Project scope and where each part is delivered](#1-project-scope-and-where-each-part-is-delivered)
-2. [End-to-end flow](#2-end-to-end-flow)
+1. [The question and the story](#1-the-question-and-the-story)
+2. [How it works, end to end](#2-how-it-works-end-to-end)
 3. [Data](#3-data)
-4. [Step 1 · Reading and structuring transcripts](#4-step-1--reading-and-structuring-transcripts)
-5. [Step 2 · Measuring sentiment (Part 2)](#5-step-2--measuring-sentiment-part-2)
-6. [Step 3 · Investor criticism and management strength (Part 3)](#6-step-3--investor-criticism-and-management-strength-part-3)
-7. [Step 4 · Benchmark, overall score and signal](#7-step-4--benchmark-overall-score-and-signal)
-8. [Step 5 · Sector dictionaries and peer groups](#8-step-5--sector-dictionaries-and-peer-groups)
-9. [Step 6 · Stock price reaction: event study (Part 4)](#9-step-6--stock-price-reaction-event-study-part-4)
-10. [Step 7 · Correlation and long-short strategy (Part 4)](#10-step-7--correlation-and-long-short-strategy-part-4)
-11. [Step 8 · Predictive model: train on 2023, test on 2024](#11-step-8--predictive-model-train-on-2023-test-on-2024)
-12. [Automated re-training flow (GitHub Actions)](#12-automated-re-training-flow-github-actions)
-13. [The app (Part 5)](#13-the-app-part-5)
-14. [Stock reports (Part 1)](#14-stock-reports-part-1)
-15. [Current results](#15-current-results)
-16. [Executive decisions](#16-executive-decisions)
-17. [Assumptions](#17-assumptions)
-18. [Limitations and next steps](#18-limitations-and-next-steps)
-19. [Repository structure and how to run](#19-repository-structure-and-how-to-run)
-20. [Validation and reproducibility](#20-validation-and-reproducibility)
-21. [References](#21-references)
+4. [Method](#4-method)
+   - 4.1 [Reading and structuring transcripts](#41-reading-and-structuring-transcripts)
+   - 4.2 [Measuring sentiment](#42-measuring-sentiment)
+   - 4.3 [Investor criticism and management strength](#43-investor-criticism-and-management-strength)
+   - 4.4 [Overall score and signal](#44-overall-score-and-signal)
+   - 4.5 [Sector language and peer groups](#45-sector-language-and-peer-groups)
+   - 4.6 [Tone compared with the company's usual](#46-tone-compared-with-the-companys-usual)
+   - 4.7 [Stock price reaction: event study](#47-stock-price-reaction-event-study)
+   - 4.8 [First reaction vs. readjustment](#48-first-reaction-vs-readjustment)
+   - 4.9 [Correlation and long-short strategy](#49-correlation-and-long-short-strategy)
+   - 4.10 [Predictive model](#410-predictive-model)
+   - 4.11 [Beyond the Beat: does tone add anything to the earnings surprise?](#411-beyond-the-beat-does-tone-add-anything-to-the-earnings-surprise)
+5. [Results](#5-results)
+6. [The app](#6-the-app)
+7. [Executive decisions](#7-executive-decisions)
+8. [Assumptions](#8-assumptions)
+9. [Limitations and next steps](#9-limitations-and-next-steps)
+10. [Automated data updates](#10-automated-data-updates)
+11. [Repository structure and how to run](#11-repository-structure-and-how-to-run)
+12. [Validation and reproducibility](#12-validation-and-reproducibility)
+13. [Related research](#13-related-research)
+14. [References](#14-references)
 
 ---
 
-## 1. Project scope and where each part is delivered
+## 1. The question and the story
 
-| Part | Requirement | Where it is delivered |
-|---|---|---|
-| 1 | One-page stock reports | `stock_reports.ipynb` (PDF one-pagers) and the app's **Stock reports** page |
-| 2 | Code to process transcripts; sentiment indicators; several methods explained | `sentiment_core.py`, `sentiment_analysis.ipynb`, `pipeline/run_pipeline.py`; app **Benchmark explorer** and **Method & decisions** |
-| 3 | Investor criticism vs. management strength; presentation vs. Q&A; sentiment change through the call | Same code (Q&A measures, conviction score, 10-segment progression); app **Analyze a call** and **Benchmark explorer** |
-| 4 | Prices ±1 month around each call; correlation with post-call returns; long-short strategy | `event_study.ipynb`, `pipeline/run_pipeline.py`, `market.py`; app **Market reaction** |
-| 5 | Dynamic UI that takes a transcript as input | This Streamlit app (**Analyze a call**) |
-| 6 | Report and presentation | Prepared separately by the team |
+**In plain terms.** The results (the "report card") come out first, as a press release. About an hour later the CEO and CFO hold a call:
+a rehearsed speech, then unscripted questions from analysts. Our question: *if management sounds confident on the call, does the stock go up?*
 
-The Jupyter notebooks (`sentiment_analysis.ipynb`, `event_study.ipynb`, `stock_reports.ipynb`) hold the full analysis with commentary. They are kept with the team's project files because they run against the licensed transcripts. Every calculation in them is reproduced exactly by the code in this repository (see [Validation](#20-validation-and-reproducibility)).
+**The story the app tells**, chapter by chapter (every number is computed from `data/` when the page loads):
+
+| Chapter | Finding |
+|---|---|
+| 1 · What we listened to | 92 calls, 12 companies, 46 tech and 46 bank calls, August 2022 to February 2025 |
+| 2 · Script vs. live Q&A | Confidence fades once the script ends: tone dropped in the Q&A in **58 of 92** calls |
+| 3 · Banks vs. tech | Banks sound gloomier on paper (66% lower on the finance dictionary) but mostly because of their vocabulary (only 21% lower on a general-language tool) |
+| 4 · Did the market listen? | Calls move stocks, but tone called the direction in only **30 of 62** calls (48%). Meta sounded upbeat in Feb 2024 (+19%) and Apr 2024 (−11%) |
+| 4 · Part 2 · First reaction vs. readjustment | Most of the move happens overnight; in 53% of calls the next session moved back against the overnight jump |
+| 4 · Part 3 · **Beyond the Beat** | 76 of 91 calls beat the analysts' estimate, yet the beat explains only 6% of the two-day move. Tone vs. the company's usual predicts the month after, even holding the surprise fixed |
+| 5 · Can you trade it? | Not on tone alone (model 54% right vs. 55% naive). A *change* in tone (more upbeat than usual) beat less-upbeat-than-usual calls by **+3.9%** over days +2 to +21 (p = 0.004) |
+| 6 · What it means | Listen to the Q&A; compare like with like; tone is a clue, not a crystal ball; combine it with the numbers, the outlook and the market's reaction |
+| 7 · Try it yourself | Upload any transcript and the app tells its story in seconds |
+
+**The takeaway.** Sentiment alone is not enough to make an investment decision. Combined with the earnings surprise, what management says
+about the future and how investors react afterwards, it becomes a useful decision-support tool.
 
 ---
 
-## 2. End-to-end flow
+## 2. How it works, end to end
 
 ```mermaid
 flowchart LR
-    A[Earnings call transcripts<br/>Bloomberg / LSEG PDFs] --> B[1 · Parse and structure<br/>speakers, roles, sections]
-    B --> C[2 · Sentiment scoring<br/>LM dictionary, VADER, TextBlob]
+    A[Earnings call transcripts<br/>Bloomberg · company IR · Motley Fool<br/>text or scanned PDFs] --> B[1 · Read and structure<br/>OCR for scans, speakers, roles,<br/>script vs. Q&A]
+    B --> C[2 · Score sentiment<br/>Loughran-McDonald, VADER, TextBlob]
     C --> D[3 · Call-level measures<br/>tone, Q&A shift, pushback,<br/>hedging, conviction, progression]
-    D --> E[4 · Benchmark<br/>overall score and signal]
-    E --> F[5 · Sector dictionaries<br/>and peer groups]
-    F --> G[6 · Event study<br/>abnormal returns vs SPY / sector ETF]
-    G --> H[7 · Correlation and<br/>long-short strategy]
-    H --> I[8 · Predictive model<br/>train 2023, test 2024]
-    I --> J[Streamlit app]
+    D --> E[4 · Overall score and signal<br/>within-sector, vs. company's usual]
+    E --> F[5 · Event study<br/>returns vs. S&P 500 and sector ETF]
+    F --> G[6 · Correlation, long-short,<br/>predictive model]
+    G --> H[7 · Beyond the Beat<br/>EPS surprise vs. tone]
+    H --> I[Streamlit app]
 ```
 
-The same flow runs in two ways:
-
-- **Notebooks:** step by step, with charts and written interpretation, for the report.
-- **Automated pipeline:** `pipeline/run_pipeline.py` runs steps 1–8 in one command. A GitHub Action runs it automatically whenever new transcripts are uploaded (section 12).
+The whole flow runs automatically: uploading a transcript to the team's private repository re-scores every call, re-runs the event study,
+retrains the model and publishes the derived numbers here (section 10).
 
 ---
 
 ## 3. Data
 
+### Sample
+
+| Sector | Company (ticker) | Calls |
+|---|---|---|
+| Tech | Amazon (AMZN) | 8 |
+| | Alphabet (GOOGL) | 8 |
+| | Meta (META) | 8 |
+| | Apple (AAPL) | 8 |
+| | Microsoft (MSFT) | 7 |
+| | Nvidia (NVDA) | 7 |
+| Bank | Bank of America (BAC) | 8 |
+| | Citigroup (C) | 8 |
+| | JPMorgan Chase (JPM) | 8 |
+| | PNC Financial (PNC) | 8 |
+| | U.S. Bancorp (USB) | 8 |
+| | Wells Fargo (WFC) | 6 |
+| **Total** | **12 companies** | **92 (46 tech, 46 bank)** |
+
+Calls run from August 2022 to February 2025 (bank calls from April 2023; Nvidia's fiscal year runs ahead of the calendar). Banks and tech are
+kept at the **same number of calls** so neither sector dominates the results (section 10).
+
+### Sources
+
 | Data | Source | Notes |
 |---|---|---|
-| Earnings call transcripts | Bloomberg and LSEG (Refinitiv) PDFs | Professor's benchmark: 22 calls (2024–2026, tech and banks). Team extension: 2023–2024 calls for Big Tech, large US banks and US regional banks. **Licensed: never published in this repository.** |
-| Loughran-McDonald Master Dictionary | Loughran & McDonald (2011), via the `pysentiment2` package | Finance-specific positive, negative and uncertainty word lists |
-| Daily prices | Yahoo Finance (`yfinance`), adjusted close | Stocks, SPY (S&P 500), XLK (tech ETF), KBE (bank ETF). Bloomberg prices can be supplied for delisted stocks |
-| Company information | Yahoo Finance | Business description, sector and industry, valuation ratios |
-| Sector map, sector dictionary, peer groups | Built by the team | `data/sector_map.csv`, `data/sector_lexicon.csv`, `data/peer_groups.csv` |
+| Earnings call transcripts | Bloomberg (59 calls), company investor-relations sites (27), Motley Fool (6) | Text PDFs, plain text and scanned PDFs (read with OCR). **Licensed: never published in this repository** |
+| Loughran-McDonald Master Dictionary | Loughran & McDonald (2011), via `pysentiment2` | Finance-specific positive, negative and uncertainty word lists |
+| Daily prices | Yahoo Finance (`yfinance`), adjusted close, open and close | Stocks, SPY (S&P 500), XLK (tech ETF), KBE (bank ETF) |
+| EPS estimates and reported EPS | Yahoo Finance (91 of 92 calls); Bloomberg values can override | Consensus estimate vs. reported EPS for the earnings surprise |
+| Company information | Yahoo Finance | Business description, sector, valuation ratios |
+| Sector map, sector dictionary, peer groups, report timing | Built by the team | `data/sector_map.csv`, `data/sector_lexicon.csv`, `data/peer_groups.csv`, `data/report_timing.csv` |
 
-**Licensing.** Bloomberg transcripts state that reproduction or redistribution is prohibited. Transcripts therefore live only in a **private** repository. This public repository contains only derived numbers (scores, returns, prices), never transcript text.
-
----
-
-## 4. Step 1 · Reading and structuring transcripts
-
-Code: `sentiment_core.py` (`read_text`, `get_meta`, `parse`, `clean_lines`).
-
-1. **Text extraction.** PDF text is extracted with `pypdf`. Page headers, footers, page numbers and copyright lines are removed, and accented characters are normalised.
-2. **Metadata.** The ticker, company name and call date are read from the transcript header. Each call gets a `call_id` = ticker + date (e.g. `JPM_2026-04-14`), so a company with several calls is handled correctly. A file with no readable ticker or date is skipped and reported.
-3. **Format detection and speaker parsing.** Three layouts are supported:
-   - **Bloomberg:** speaker blocks marked with `{BIO … <GO>}` tags, `Q - ` / `A - ` prefixes in the Q&A, and a "Questions And Answers" heading.
-   - **LSEG:** `CORPORATE SPEAKERS:` and `PARTICIPANTS:` lists, a `PRESENTATION:` heading, and "Name: text" turns.
-   - **Plain text** (fallback for pasted text): split at a "Questions and Answers" heading if there is one.
-4. **Roles and sections.** Each speaking turn is tagged with:
-   - **role:** `management` (company executives), `analyst` (sell-side analysts and investors) or `operator`;
-   - **section:** `presentation` (scripted remarks) or `qa` (live questions and answers).
-
-   This gives three parts of every call: **presentation**, **analyst questions** and **management answers**.
-5. **Cleaning.** Operator turns are dropped. Safe-harbour sentences (matching *forward-looking*, *safe harbor*, *differ materially* or *undue reliance*) are removed: every call opens with near-identical legal text full of negative words that says nothing about the quarter.
+**Licensing.** Bloomberg transcripts state that reproduction or redistribution is prohibited. Transcripts therefore live only in the team's
+**private** repository. This public repository contains only derived numbers (scores, returns, prices) and three clearly labelled
+**synthetic** practice transcripts in `samples/` (invented wording, real ticker and date).
 
 ---
 
-## 5. Step 2 · Measuring sentiment (Part 2)
+## 4. Method
 
-Code: `sentiment_core.py` (`lm_counts`, `score_turns`, `summarise`). We use three methods because no single one is reliable on its own. Agreement between them gives confidence; disagreement is informative.
+### 4.1 Reading and structuring transcripts
 
-### 5.1 Loughran-McDonald (LM) finance dictionary: primary measure
+Code: `sentiment_core.py` (`read_text`, `get_meta`, `parse`, `clean_lines`); OCR: `ocr.py` and the private repository's `tools/ocr_scans.py`.
 
-The LM dictionary was built from 10-K filings, so it reads finance correctly: general tools treat words such as *liability*, *tax* or *cost* as negative, LM does not.
+1. **Text extraction.** PDF text is extracted with `pypdf` (layout mode when a PDF comes out one word per line). **Scanned PDFs** (pictures of
+   pages) are read with OCR (tesseract), and Bloomberg's speaker tags are repaired after OCR. Headers, footers, page numbers and copyright lines are removed.
+2. **Metadata.** Ticker, company and call date are read from the transcript header (several header styles are supported). Each call gets a
+   `call_id` = ticker + date (e.g. `META_2024-04-24`); duplicate calls are skipped. For transcripts that never state their date, a small
+   `call_dates.csv` supplies it.
+3. **Speaker parsing.** Seven layouts are recognised: Bloomberg (`{BIO … <GO>}` tags), LSEG, CallStreet, three investor-relations formats
+   ("NAME: text", "Name, Title: text", named speaker blocks), Motley Fool, and plain text as a fallback.
+4. **Roles and sections.** Each speaking turn is tagged with a **role** (`management`, `analyst` or `operator`) and a **section**
+   (`presentation` for the scripted remarks, `qa` for the live questions and answers). This gives three parts of every call:
+   **presentation**, **analyst questions**, **management answers**.
+5. **Cleaning.** Operator turns are dropped. Safe-harbour sentences (*forward-looking*, *safe harbor*, *differ materially*, *undue reliance*)
+   are removed: every call opens with near-identical legal text full of negative words that says nothing about the quarter.
 
-Every word of a turn is matched against the LM **positive**, **negative** and **uncertainty** lists, with two adjustments:
+### 4.2 Measuring sentiment
 
-- **Negation rule:** a positive word preceded within three words by a negator (*not, no, never, none, neither, nor, without, isn't, wasn't, aren't, …*) counts as negative (e.g. "not strong").
-- **"Question" excluded:** LM lists *question, questions, questioned, questioning* as negative (as in "called into question"). On a call they almost always mean "my question is…", and they were the most frequent "negative" words, so they are removed from the negative list.
+Code: `sentiment_core.py` (`lm_counts`, `score_turns`, `summarise`). Three methods, because no single one is reliable on its own.
 
-Measures (per 100 words):
+**Loughran-McDonald (LM) finance dictionary: the primary measure.** Built from 10-K filings, so it reads finance correctly: general tools
+treat *liability*, *tax* or *cost* as negative; LM does not. Two adjustments:
+- **Negation rule:** a positive word preceded within three words by a negator (*not, no, never, without, isn't, …*) counts as negative.
+- **"Question" excluded:** LM lists *question(s)* as negative ("called into question"). On a call it means "my question is…", and it was the
+  most frequent "negative" word, so it is removed.
 
 ```
 Tone          = (positive words − negative words) / total words × 100
 Uncertainty   = uncertainty words / total words × 100
 Negative rate = negative words / total words × 100
-Polarity      = (positive − negative) / (positive + negative)        between −1 and +1
 ```
 
-### 5.2 VADER: general-purpose cross-check
+**VADER** (Hutto & Gilbert, 2014): rule-based tool for everyday English that handles negation, intensifiers and punctuation; compound score
+per sentence (−1 to +1), averaged. **TextBlob**: polarity of adjectives and phrases (−1 to +1), averaged the same way.
 
-VADER (Hutto & Gilbert, 2014) is a rule-based sentiment tool for everyday English that handles negation, intensifiers ("very") and punctuation. Each sentence gets a compound score between −1 and +1. A turn's score is the average over its sentences; a call's score is the sentence-weighted average over its turns.
+The three methods agree on which calls sound upbeat (Spearman: LM vs. VADER 0.84, LM vs. TextBlob 0.80, VADER vs. TextBlob 0.69).
+**FinBERT** was considered and left out to keep the app light (decision 11).
 
-### 5.3 TextBlob: second cross-check
+### 4.3 Investor criticism and management strength
 
-TextBlob scores the polarity of adjectives and phrases between −1 and +1. It is aggregated the same way as VADER.
-
-### 5.4 FinBERT (optional)
-
-FinBERT, a BERT language model fine-tuned on financial text, is an optional method in `sentiment_analysis.ipynb`; the notebook skips it if it is not installed. It is left out of the app and the pipeline to keep them small, fast and free of GPU requirements (see [Executive decisions](#16-executive-decisions)).
-
----
-
-## 6. Step 3 · Investor criticism and management strength (Part 3)
-
-Code: `sentiment_core.py` and `pipeline/run_pipeline.py`. Every measure is computed separately for the three parts of the call.
+Every measure is computed separately for the three parts of the call.
 
 | Measure | Formula | Question it answers |
 |---|---|---|
 | Presentation tone | LM tone of the scripted remarks | How upbeat is the prepared message? |
 | Q&A management tone | LM tone of management's live answers | Does management stay upbeat when questioned? |
 | Analyst tone | LM tone of analyst questions | How positive are investors? |
-| **Tone change into Q&A** (`tone_shift`) | Q&A management tone − presentation tone | Does the message hold up under questioning? Negative = softens when live |
-| **Conviction gap** (`conviction_gap`) | Q&A management tone − analyst tone | Do answers sound more positive than the questions? |
-| **Analyst pushback** (`analyst_neg_rate`) | Negative words per 100 words in analyst questions | How critical are investors? |
-| Share of critical questions (`analyst_neg_share`) | Share of analyst turns with more negative than positive words | How many questions were critical? |
-| **Hedging** (`hedging`) | Q&A uncertainty − presentation uncertainty | Does management become less certain when live? |
-| **Management conviction** (`conviction_score`) | ( z(conviction gap) + z(tone change) − z(hedging) − z(analyst pushback) ) / 4 | One summary of management strength under scrutiny (z = standardised against the benchmark) |
+| **Tone change into Q&A** | Q&A management tone − presentation tone | Does the message hold up under questioning? |
+| **Conviction gap** | Q&A management tone − analyst tone | Do answers sound more positive than the questions? |
+| **Analyst pushback** | Negative words per 100 words in analyst questions | How critical are investors? |
+| **Hedging** | Q&A uncertainty − presentation uncertainty | Does management become less certain live? |
+| **Management conviction** | ( z(conviction gap) + z(tone change) − z(hedging) − z(pushback) ) / 4 | One summary of management strength under scrutiny |
 
-**Sentiment change through the call (progression).** The cleaned text of each call is split into **10 equal-length segments** by word count (not by speaker, so every segment carries the same weight), and LM tone is computed for each segment. Two summaries:
+**Tone through the call.** Each call is split into 10 equal-length segments by word count and LM tone is computed for each; the point where
+the Q&A starts is marked (on average 33% of the way into a bank call and 46% into a tech call, by segment). The app also shows each analyst
+question and management's reply in order, with the toughest question flagged.
 
-- `call_drift` = average tone of the last 3 segments − average of the first 3: does the call end better or worse than it started?
-- `qa_slope` = slope of a straight line fitted to the tone of management's Q&A answers in order (answers of 30 words or more): does tone fade as the questioning goes on?
+### 4.4 Overall score and signal
 
-The app also shows a **question-by-question** view: the tone of each analyst question and of management's reply, in order, with the toughest question flagged.
-
----
-
-## 7. Step 4 · Benchmark, overall score and signal
-
-A sentiment score only means something relative to other calls, so every score is compared with a **benchmark**: the professor's 22 calls, extended with the team's 2023–2024 calls as they are added.
+A score only means something relative to other calls, so every call is compared with the full set (the **benchmark**):
 
 ```
 z(x)          = (x − benchmark mean of x) / benchmark standard deviation of x
-Overall score = mean( z(LM tone), z(VADER), z(TextBlob) )      (column: composite)
+Overall score = mean( z(LM tone), z(VADER), z(TextBlob) )
+Signal        = Positive (top third) · Neutral (middle third) · Negative (bottom third) of the overall score
 ```
 
-**Signal.** The overall score is split into terciles across the benchmark: bottom third **Negative**, middle **Neutral**, top third **Positive**. Terciles are used instead of fixed cut-offs because there is no natural threshold for "positive" language, and ranking is robust in a small sample.
+Terciles are used because there is no natural cut-off for "positive" language, and ranking is robust in a small sample. A call uploaded in
+the app is scored with the same code against the same benchmark, so its numbers are directly comparable. Summaries (e.g. Bloomberg's
+AI-written call summaries) are not transcripts and are excluded: the words are Bloomberg's, not management's.
 
-A call uploaded in the app is scored with the same code and placed against the benchmark's mean, standard deviation and tercile cut-offs, so its numbers are directly comparable. When the benchmark has at least 3 calls in the call's sector, the call is also compared within its sector (`sector_composite`).
+### 4.5 Sector language and peer groups
 
-Summaries (NVIDIA's Bloomberg summary in the professor's set) are **excluded from the benchmark**: the words are Bloomberg's, not management's. The notebook scores them for reference only; the pipeline skips them.
+A finance dictionary still misreads some routine sector jargon (banks' *stress tests* and *credit losses*; tech's *mission-critical* and
+*high conviction*). `data/sector_lexicon.csv` lists these terms with a reason for each, and the **sector-adjusted tone** sets them aside.
+Adding a sector needs no code: add its tickers to `sector_map.csv` and its jargon to `sector_lexicon.csv`. Calls are also compared
+**within their sector** and peer group (`data/peer_groups.csv`: Big Tech, Large banks, Regional banks).
 
----
+### 4.6 Tone compared with the company's usual
 
-## 8. Step 5 · Sector dictionaries and peer groups
+Some companies almost always sound upbeat (Alphabet 8 of 8 calls Positive, Meta 7 of 8) and some never do (JPMorgan, Citi, Bank of America and PNC: 0 of 8). So each call's overall score is also
+compared with the **average of the same company's earlier calls only** (an expanding mean, so no future information is used):
 
-**Problem.** A general finance dictionary misreads some routine sector jargon. Banks talk about *stress tests*, *provisions for credit losses* and *unemployment assumptions*; tech companies describe *mission-critical* systems and *high conviction*. Without adjustment, a whole sector looks more pessimistic than it is.
+```
+Tone vs. usual = overall score − mean(overall score of the company's earlier calls)
+```
 
-**Solution.** `data/sector_lexicon.csv` lists the terms that are routine in each sector, with the reason for each:
+Calls with no earlier call from the same company are left out of this measure (80 of 92 calls have one). This is the project's strongest signal.
 
-| Sector | Terms set aside | Why |
+### 4.7 Stock price reaction: event study
+
+Code: `pipeline/run_pipeline.py`, `market.py`.
+
+- **Event window:** day 0 is the call date (or the next trading day); the window runs from −21 to +21 trading days (about a month each side).
+- **Abnormal return** (market-adjusted model): `AR(t) = stock return(t) − benchmark return(t)`, `CAR(a, b) = Σ AR(t), t = a … b`.
+  Benchmarks: **SPY** (did the stock beat the market?) and the **sector ETF**, XLK or KBE (did it beat its sector?).
+- **Is the move unusual?** `t = CAR(0,+1) / (σ × √2)`, with σ the standard deviation of daily abnormal returns over days −120 to −22
+  (Brown & Warner, 1985; MacKinlay, 1997). |t| ≥ 1.96 is unusual at the 5% level.
+
+| Window | Days | Meaning |
 |---|---|---|
-| All | closed, closing, against | Deals and quarters are "closed"; "against last year" is a comparison |
-| Tech | critical, conviction, bridge | "Mission-critical", "high conviction", a product "bridge" |
-| Bank | stress, volatility, unemployment, credit losses, credit loss | Regulatory and accounting terms |
+| Before the call | −5 to −1 | Was the news already priced in? |
+| Reaction | 0 to +1 | Immediate reaction |
+| First week / month | 0 to +5 / 0 to +21 | How the reaction developed |
+| Tradable week / month | +2 to +5 / +2 to +21 | What an investor acting after the call could earn |
 
-The **sector-adjusted tone** (`lm_tone_sector`) is LM tone with these terms (single words and two-word phrases) set aside. Each call's sector comes from `data/sector_map.csv`. For a ticker not in the map, the app looks up its industry on Yahoo Finance, and the pipeline uses the transcript folder's name ("bank" → Bank, "tech" → Tech).
+### 4.8 First reaction vs. readjustment
 
-**Adding a sector** needs no code: add its tickers to `sector_map.csv` and its jargon to `sector_lexicon.csv`. The model stays small and transparent while adapting to each sector's language.
+Code: `pipeline/gap_study.py`, `gap_view.py`, `data/report_timing.csv`. Banks report before the market opens; big tech reports after the
+close. Using daily open and close prices, the two-day reaction is split into the **overnight jump** (last close before the results to the
+next open: the first reaction, much of it algorithmic) and the **next trading session** (open to close: people digesting the call), each
+measured against the market. Limit: with daily data, the overnight jump contains both the press release and the call.
 
-**Peer groups** (`data/peer_groups.csv`) split the benchmark further into **Big Tech**, **Large banks** and **Regional banks**, so the app can compare, for example, regional and large banks around the March 2023 regional banking crisis.
+### 4.9 Correlation and long-short strategy
 
----
+- **Correlation:** Spearman rank correlation between each sentiment measure and each return window, with p-values (robust to outliers).
+- **Long-short:** buy the top third of calls on a signal and short-sell the bottom third, entering at the **close of day +1** (only public
+  information), holding one week or one month, equal weights, against the S&P 500. Reported: each leg's return, the spread, hit rates and a
+  Welch t-test. Signals tested: overall tone, tone change into Q&A, management conviction and **tone vs. the company's usual**.
+- **Fade the overnight jump:** a tone-free benchmark strategy that bets against the overnight move during the next session.
 
-## 9. Step 6 · Stock price reaction: event study (Part 4)
+### 4.10 Predictive model
 
-Code: `pipeline/run_pipeline.py`, `market.py`, `event_study.ipynb`.
-
-1. **Prices.** Daily adjusted closing prices from 60 days before the first call up to today, for every stock plus SPY, XLK and KBE. Each ticker is downloaded separately, with retries. Prices Yahoo no longer serves (delisted SVB and Comerica) can be supplied from Bloomberg in `extra_prices.csv`.
-2. **Event window.** Day 0 is the call date (or the next trading day). The window runs from **−21 to +21 trading days**, about one calendar month on each side.
-3. **Abnormal return** (market-adjusted model):
-
-   ```
-   AR(t)      = stock return(t) − benchmark return(t)
-   CAR(a, b)  = sum of AR(t) for t = a … b
-   ```
-
-   Two benchmarks: **SPY** (did the stock beat the market?) and the **sector ETF**, XLK for tech or KBE for banks (did it beat its own sector?).
-4. **Significance of the reaction** (Analyze a call): t = CAR(0,+1) / (σ × √2), where σ is the standard deviation of the stock's daily abnormal return over an **estimation window of days −120 to −22**, which does not overlap the event window (falls back to days −21 to −1 if there is too little history). |t| ≥ 1.96 is unusual at the 5% level, |t| ≥ 2.58 at the 1% level, assuming independent, normally distributed daily abnormal returns (Brown & Warner, 1985; MacKinlay, 1997).
-5. **Windows reported:**
-
-   | Column | Window | Meaning |
-   |---|---|---|
-   | `car_pre` | −21 to −1 | Month before the call: was sentiment already priced in? |
-   | `car_day` | 0 to +1 | Immediate reaction |
-   | `car_week` | 0 to +5 | First week |
-   | `car_month` | 0 to +21 | First month |
-   | `hold_week` | +2 to +5 | Tradable week (entry at the close of day +1) |
-   | `car_drift` | +2 to +21 | Tradable month: post-call drift |
-
----
-
-## 10. Step 7 · Correlation and long-short strategy (Part 4)
-
-- **Correlation.** Spearman rank correlation between each sentiment measure (overall score, tone, tone change into Q&A, conviction, analyst pushback) and each return window, with p-values. Spearman is used because it is robust to outliers in a small sample.
-- **Long-short strategy.** For a given signal, **buy** the Positive third of calls and **short-sell** the Negative third. Entry is at the **close of day +1**, so no information is used before it is public; holding period 1 week or 1 month; equal weights; hedged against the benchmark.
-- **Reported:** average return of each leg, the long-short spread per trade, hit rates (share of longs that beat the market and of shorts that lagged it), and a Welch t-test comparing the long and short legs.
-- **Signals tested:** overall sentiment, tone change into Q&A, management conviction.
-
----
-
-## 11. Step 8 · Predictive model: train on 2023, test on 2024
-
-Code: `train_model()` in `pipeline/run_pipeline.py`; section 6 of `event_study.ipynb`.
-
-The correlations and the long-short test use all calls at once. A stricter test is whether a model trained on **earlier** calls can predict calls it has **never seen**.
+A stricter test than correlation: can a model trained on **earlier** calls predict calls it has **never seen**?
 
 | Item | Choice |
 |---|---|
 | Model | Logistic regression (scikit-learn), features standardised on the training set |
-| Features | LM tone, sector-adjusted tone, overall score, tone change into Q&A, management conviction, analyst pushback, hedging |
-| Targets | (1) **Reaction:** the stock beats the S&P 500 over days 0 to +1. (2) **Drift:** the stock beats the S&P 500 from day +2 to +21, which can be traded after the call |
-| Split | **Time-based:** train on 2023 calls, test on 2024 calls. Calls from later years (the professor's 2026 calls) give a second out-of-sample check |
-| Metrics | Test accuracy against a **naive baseline** (always predict the most common outcome in the training data); AUC; the test-year long-short spread (top third of predicted probability minus bottom third); model weights |
+| Features | LM tone, sector-adjusted tone, overall score, tone change into Q&A, conviction, analyst pushback, hedging |
+| Targets | Reaction: beats the S&P 500 over days 0 to +1. Drift: beats it over days +2 to +21 |
+| Split | **Time-based:** train on 2022–2023 calls, test on 2024 calls; 2025 calls as a second out-of-sample check |
+| Metrics | Accuracy vs. a naive baseline (always predict the most common training outcome), AUC, test-year long-short spread |
 
-The time-based split avoids look-ahead bias: nothing from the test year is used in training. If the model does not beat the naive baseline, the honest conclusion is that sentiment does not predict returns out of sample in this data. That is a valid finding and is reported as such.
+### 4.11 Beyond the Beat: does tone add anything to the earnings surprise?
 
-The model trains automatically once there are at least 20 training calls and 10 test calls with returns. Until then the app shows "Not trained yet".
+Code: `pipeline/eps_surprise.py`, `surprise_view.py`. The obvious challenge to any study of tone: *a CEO sounds happy because the quarter was
+good.* So we added the **earnings surprise**:
 
----
-
-## 12. Automated re-training flow (GitHub Actions)
-
-Adding transcripts and re-training needs **no manual steps and no code**.
-
-```mermaid
-flowchart LR
-    U[Team member uploads PDFs<br/>on GitHub] --> P[(Private repo<br/>mma-earnings-transcripts)]
-    P -->|push triggers| W[GitHub Action<br/>Update app data]
-    W --> S[run_pipeline.py<br/>score · event study · model]
-    S -->|derived numbers only| R[(Public repo<br/>mma_earnings-call-sentiment<br/>data/ folder)]
-    R -->|auto redeploy| A[Streamlit app]
+```
+Surprise (%) = (reported EPS − consensus EPS estimate) / |estimate| × 100      (capped at ±50%)
+Model 1: move = a + b1·surprise
+Model 2: move = a + b1·surprise + b2·tone
 ```
 
-### Two repositories
+Ordinary least squares with robust (HC1) standard errors, surprise and tone standardised so effects are per one standard deviation; run for
+the two-day reaction and the month after (days +2 to +21), with tone measured as the overall score and as tone vs. the company's usual.
+Four regressions are run, so a strict threshold is p < 0.0125.
 
-| Repository | Visibility | Holds |
-|---|---|---|
-| `ranadera/mma-earnings-transcripts` | **Private** | Licensed transcripts, optional `extra_prices.csv`, the workflow `.github/workflows/update-app.yml` |
-| `ranadera/mma_earnings-call-sentiment` (this repository) | Public | App code, pipeline code, derived scores in `data/` |
+---
 
-### What happens on each upload
+## 5. Results
 
-1. A team member opens the private repository, goes to `transcripts/tech_2023_24/` or `transcripts/banks_2023_24/` (or a new folder), clicks **Add file → Upload files**, drags in the PDFs and commits.
-2. The push triggers the **Update app data** workflow, which:
-   1. checks out the transcripts and this repository's code;
-   2. installs the packages in `requirements.txt` plus scikit-learn;
-   3. runs `python pipeline/run_pipeline.py --transcripts … --out data --extra-prices …`, performing **steps 1 to 8** on **all** transcripts, so the benchmark is re-calibrated each time and every score stays comparable;
-   4. commits the updated files in `data/` to this repository as `quanta-mentals-bot`;
-   5. writes a summary (calls per dataset and sector, model results) to the run page.
-3. Streamlit Community Cloud detects the commit and redeploys the app with the new benchmark, event study and model.
+*From the data update of 24 November 2026 (92 calls). The app recomputes every figure from `data/` whenever the data changes.*
 
-### Files the pipeline writes to `data/`
+**What we heard**
+- **Confidence fades once the script ends:** management sounded less upbeat in the live Q&A than in the prepared remarks in **58 of 92 calls**.
+- **Banks vs. tech:** average LM tone 0.53 for banks vs. 1.57 for tech; setting sector jargon aside raises banks to 0.64. On VADER the gap is
+  much smaller (21%), so most of the difference is vocabulary. Bank analysts are also more critical (0.82 vs. 0.42 negative words per 100).
+- **Each company has an accent:** Alphabet scored Positive on 8 of 8 calls and Meta on 7 of 8, while JPMorgan, Citi, Bank of America and PNC
+  scored Positive on none. The *level* of tone mostly reflects a company's style.
 
-| File | Contents |
+**Did the market listen?**
+- Calls move stocks: the typical two-day move against the market is 3.6%.
+- **Tone alone is a coin flip:** of the 62 calls with a clear upbeat or cautious tone, the stock moved the way the tone suggested in **30 (48%)**.
+  Spearman correlation of the overall score with the two-day move: 0.00 (p = 1.00).
+- **Meta shows why:** upbeat in February 2024 (+19.1% over two days) and April 2024 (−10.7%, t = −3.26), with the same +8% earnings beat both
+  times. The difference was the outlook (higher AI spending plans in April).
+- **First reaction vs. readjustment:** the next trading session moved against the overnight jump in 53% of calls. Betting against the
+  overnight jump earned +0.51% per call before costs (p = 0.04).
+
+**Can you trade it?**
+- **Tone level:** upbeat minus cautious calls, days +2 to +21: +1.8%, not significant.
+- **Predictive model:** 54% accuracy on 2024 calls vs. 55% for the naive baseline (drift target), and 54% vs. 60% for the reaction. No better
+  than guessing.
+- **Tone vs. the company's usual:** calls more upbeat than the company's usual beat less-upbeat-than-usual calls by **+3.9%** over days +2 to +21
+  (rank correlation +0.36, p = 0.004, 80 calls).
+
+**Beyond the Beat**
+- 76 of 91 calls beat the consensus EPS estimate (median surprise about +8%).
+- Tone and the surprise are nearly unrelated (correlation +0.16): tone is **not** just echoing the numbers.
+- The surprise explains only about 6% of the two-day move. Over the following month, **tone vs. the company's usual** predicts the drift
+  even holding the surprise fixed (p = 0.008, below the strict 0.0125 threshold). This matches Price et al. (2012).
+
+**Conclusion.** The level of tone does not predict the stock. A **change** in tone does, and it carries information the numbers do not.
+Sentiment is one input to a human decision, best combined with the earnings surprise, the outlook and the market's reaction.
+
+---
+
+## 6. The app
+
+A Streamlit multipage app in Queen's colours. Every technical term has a plain-English tooltip, and there is a full glossary.
+**No AI or language model writes any number or sentence:** every figure is computed by the code here, and every sentence is a fixed template
+filled with computed numbers.
+
+| Page | What it shows |
 |---|---|
-| `call_sentiment.csv` | One row per call: metadata, all sentiment measures, overall score, signal, peer group |
-| `segment_tone.csv` | Tone of each of the 10 segments of every call |
-| `prices.csv` | Daily adjusted closing prices used (lets the app work if Yahoo is unavailable) |
-| `event_returns.csv` | CARs per call, against SPY and against the sector ETF |
-| `event_paths.csv` | Daily abnormal returns from −21 to +21 for every call (for the charts) |
-| `model_results.json` | Train and test years, accuracy, baseline, AUC, long-short spread, model weights |
-| `model_predictions.csv` | Test-set predicted probabilities and actual outcomes |
+| **The story** (home) | The seven chapters above, readable in about three minutes |
+| **Beyond the Beat** | The earnings surprise vs. the two-day move for every call, and the full test of whether tone adds anything |
+| **Analyze a call** | Upload a PDF (or paste text, or try a synthetic sample). **Story mode:** a one-sentence summary, the most upbeat and most cautious management sentences quoted from the file, mood vs. peers and vs. the company's usual, script vs. Q&A, what analysts pushed on, how the stock reacted (with the first reaction vs. readjustment) and three takeaways. **Full analysis** switch for every measure and chart. A QR code lets the audience try it on their phones |
+| **Overview** | The brief, the method in four steps and the headline findings |
+| **Benchmark explorer** | Sectors and method agreement, ranking, script vs. live, tone through the call, analyst pressure, tone over time, full data |
+| **Market reaction** | Average reaction path by signal, correlations, long-short strategies (incl. tone vs. usual and fading the overnight jump), Beyond the Beat, predictive model |
+| **Stock reports** | One-page profile of each stock: business, valuation ratios, price vs. the S&P 500 with each call marked, risk statistics, sentiment history |
+| **Method & decisions** | Methods, measures, sector dictionaries, decisions, assumptions, limitations, next steps, glossary |
 
-### One-time setup (done)
+**"Our view" on an uploaded call** combines a significance test (|t| ≥ 1.96) and a direction test (did the move match the tone?) into a plain
+verdict, with context: the move before the call, whether it continued or faded, and whether it was company-specific. It is an indication of
+**association, not causation**, and states which factors are not analysed (macro, other news, flows).
 
-- A fine-grained personal access token with **Contents: Read and write** on this repository only, stored in the private repository as the Actions secret `APP_REPO_TOKEN`.
-- For delisted stocks: Bloomberg daily closing prices uploaded as `extra_prices.csv` (a `Date` column plus one column per ticker) in the private repository's root.
+**Switches** in `features.py` turn optional sections on or off without touching other code: `SHOW_SURPRISE_TEST` (Beyond the Beat),
+`SHOW_TONE_SURPRISE` (tone vs. usual), `SHOW_GAP_STUDY` (first reaction vs. readjustment), `SHOW_QR` and `APP_URL` (QR code),
+`OCR_UPLOADS` (reading scanned PDFs on upload; off for live demos because OCR takes about a minute), `PRE_WINDOW_DAYS`, `EXPLORER_V2`,
+and `SHOW_PROF_MEHMET` (a light-hearted bonus take on each call, written by the team in the spirit of the course; not endorsed by the professor).
 
-### Running the pipeline by hand
-
-```bash
-pip install -r requirements.txt scikit-learn
-python pipeline/run_pipeline.py --transcripts path/to/transcripts --out data
-# options: --no-prices (sentiment only), --extra-prices path/to/extra_prices.csv
-```
-
-Sub-folders of `--transcripts` become the `dataset` column (e.g. `benchmark`, `banks_2023_24`).
+This is a student research project, **not financial advice**.
 
 ---
 
-## 13. The app (Part 5)
-
-A Streamlit multipage app in Queen's colours. Every technical term has a plain-English tooltip (dotted underline; hover for the definition), and there is a full glossary.
-
-| Page | What it does |
-|---|---|
-| **Home** | Group 9, navigation, the brief, the four-step method and the headline findings |
-| **Analyze a call** | Upload a PDF or paste text. Returns the signal, **top 3 takeaways**, tone, sector-adjusted tone, overall score, tone change into Q&A and conviction; tone by part of the call, tone through the call, sentiment fingerprint against the sector, question-by-question chart; live price reaction (day, week, month vs. SPY and the sector ETF); top words, sector jargon set aside, toughest analyst questions; CSV download |
-| **Benchmark explorer** | Filters by peer group and year; ranking; method agreement; scripted vs. live tone; progression; analyst pushback vs. conviction; tone by quarter; full data table |
-| **Market reaction** | Average CAR path by signal; correlation heatmap with p-values; long-short table; predictive model results |
-| **Stock reports** | One-page profile for any ticker (section 14) |
-| **Method & decisions** | Methods, measures, sector dictionaries, executive decisions, assumptions, limitations, next steps, glossary |
-
-The sector of an uploaded call is detected automatically (the sector map first, then the Yahoo Finance industry) and can be overridden in the side panel.
-
-**"Our view" on the price reaction (Analyze a call).** For each uploaded call the app gives a plain-English verdict on whether the call appears to have moved the stock:
-
-1. **Significance test:** the t-statistic of the day 0 to +1 abnormal return (section 9). |t| < 1.96: "no statistically unusual reaction"; |t| ≥ 1.96: unusual at the 5% level; |t| ≥ 2.58: unusual at the 1% level.
-2. **Direction test:** does the move match the call's signal (Positive tone and the stock beat the market, or Negative tone and it lagged)?
-3. **Verdict:** *No statistically unusual reaction*, *Unusual reaction, in the direction of the tone*, *Unusual reaction, opposite to the tone*, or *Unusual reaction after a neutral-toned call*, plus context: the move in the month before the call (already priced in?), whether the move continued, faded or reversed in the first week, and whether it was company-specific or shared with the sector ETF.
-
-**No AI or language model is used anywhere in the app.** Every number is computed by the code in this repository, and every sentence in "Our view" (and in the optional bonus section) is a fixed template selected by explicit rules from those numbers. Each analysed call shows its data sources with links to the Yahoo Finance price history of the stock, SPY and the sector ETF, and lets the user download the daily returns used, so any figure can be checked by hand. The verdict is explicitly an indication of **association, not causation**. The app states clearly that macroeconomic factors (rates, inflation, yields, currencies, geopolitics), company and industry news (earnings vs. expectations, guidance, rating changes, deals) and market factors (flows, index changes) are not analysed, and that this is a student research project, **not financial advice**.
-
----
-
-**Optional bonus: "Prof. Mehmet's take".** At the end of *Analyze a call* there is a collapsed, light-hearted section (tagged *Subscribers only*) with an imagined take on the price reaction, written by Group 9 in the spirit of themes from the MMA 823 lectures: a Noise-o-meter (the reaction against a normal day's movement), the questions he would probably ask (priced in already? roulette wheel or Halley's Comet? the sound in the room in the Q&A, sector context such as credit spreads or the AI build-out, small-sample p-values, counting your trials) and a homework prompt. It does not quote the professor and is not endorsed by him. **To hide it:** set `SHOW_PROF_MEHMET = False` in `features.py`. **To remove it completely:** delete `prof_mehmet.py`, `features.py` and the marked block at the end of `views/analyze.py`.
-
-## 14. Stock reports (Part 1)
-
-- **App:** for any ticker, the business description, sector and industry; valuation ratios (market cap, P/E, forward P/E, P/B, EV/EBITDA, dividend yield, ROE, beta), with EV/EBITDA shown as n/a for banks, where it is not meaningful; two years of price history indexed against the S&P 500, with each earnings call marked by its signal; 1-year return, volatility, maximum drawdown and 52-week range; and the sentiment history of the company's calls.
-- **Notebook:** `stock_reports.ipynb` produces a Letter-size PDF one-pager per stock with the same structure, with optional Bloomberg overrides (`bloomberg_inputs.csv`, marked * on the report).
-
----
-
-## 15. Current results
-
-*Professor's benchmark: 22 transcripts (18 tech, 4 banks), April 2024 to August 2026. These numbers update as the 2023–2024 transcripts are added.*
-
-**Sentiment**
-
-- Signals: 7 Positive, 7 Neutral, 8 Negative (terciles).
-- The three methods broadly agree (Spearman correlation: LM vs. VADER 0.74, LM vs. TextBlob 0.68, VADER vs. TextBlob 0.55).
-- **Tone softens in the live Q&A** in 16 of 22 calls (73%); the average tone change is −0.36 net positive words per 100.
-- Banks sound more cautious on paper: average LM tone 0.72 vs. 1.42 for tech. Setting sector jargon aside raises bank tone to 0.88 and tech to 1.50, so jargon explains part of the gap but not all of it. Bank analysts are also more critical (0.76 vs. 0.36 negative words per 100).
-
-**Market reaction** (abnormal return vs. S&P 500, average by signal)
-
-| Signal | Days 0 to +1 | First week | First month |
-|---|---|---|---|
-| Positive | −0.12% | +2.67% | −0.16% |
-| Neutral | −3.41% | −3.75% | −11.19% |
-| Negative | −2.06% | −2.13% | +1.78% |
-
-- Positive calls did best over the first day and the first week, but the relationship is weak and not statistically significant. The Spearman correlation of the overall score with the day 0 to +1 return is +0.14 (p = 0.52); for tone change into Q&A it is +0.23 (p = 0.31).
-- With 22 calls this is expected: a real effect could exist, but the sample cannot confirm it. This is why we are extending the data to about 150 calls (2023–2024) and testing the model out of sample.
-
----
-
-## 16. Executive decisions
+## 7. Executive decisions
 
 | # | Decision | Reason |
 |---|---|---|
-| 1 | Finance dictionary (LM) as the primary measure | General tools misread finance terms; LM is transparent and widely used in finance research |
+| 1 | Finance dictionary (LM) as the primary measure | General tools misread finance terms; LM is transparent and standard in finance research |
 | 2 | Cross-check with VADER and TextBlob, combined as an average of z-scores | No single method is reliable; combining reduces method-specific noise |
-| 3 | Remove safe-harbour disclaimers | Identical legal text full of negative words, with no information |
-| 4 | Treat "question(s)" as neutral | The most frequent false "negative" word on calls |
-| 5 | Relative signal (terciles), not fixed thresholds | No natural cut-off; robust in small samples |
-| 6 | Separate the presentation, analyst questions and management answers | The scripted part is polished; the Q&A is where caution shows |
-| 7 | Sector dictionaries and within-sector comparison | Avoid penalising a sector for its vocabulary; the model adapts to a new sector by editing a CSV |
-| 8 | Market-adjusted abnormal returns, also against the sector ETF | Removes market-wide and sector-wide moves without estimating betas on a small sample |
-| 9 | Strategy entry at the close of day +1 | Uses only public information; avoids look-ahead bias |
-| 10 | Time-based train/test split for the model | Realistic: predicts the future from the past |
-| 11 | Keep the model light (no GPU, no paid API) | Runs in seconds anywhere; easy to explain and audit; FinBERT and LLMs documented as upgrades |
-| 12 | Summaries excluded from the benchmark | Bloomberg's words, not management's |
-| 13 | Transcripts kept private; only derived scores published | Licensing |
+| 3 | Remove safe-harbour disclaimers; treat "question" as neutral | Boilerplate and false negatives with no information |
+| 4 | Relative signal (terciles), not fixed thresholds | No natural cut-off; robust in small samples |
+| 5 | Score the script, analyst questions and management answers separately | The script is rehearsed; the Q&A is where confidence shows |
+| 6 | Compare within sectors and with each company's own history | Avoid judging a sector by its vocabulary or a company by its style |
+| 7 | Equal numbers of bank and tech calls | Neither sector dominates the results |
+| 8 | Market-adjusted returns, also against the sector ETF | Removes market- and sector-wide moves without estimating betas on a small sample |
+| 9 | Strategies enter at the close of day +1 | Uses only public information; no look-ahead |
+| 10 | Time-based train/test split | Predicts the future from the past |
+| 11 | Keep the model light (no GPU, no paid API, no AI-written text) | Runs anywhere in seconds; every number is explainable and auditable |
+| 12 | Control for the earnings surprise | Answers "is tone just echoing the numbers?" |
+| 13 | Only the team's own transcripts; summaries excluded | Management's words, not a third party's |
+| 14 | Transcripts kept private; only derived scores published | Licensing |
 
 ---
 
-## 17. Assumptions
+## 8. Assumptions
 
-- Transcripts are accurate and speaker labels are correct; any speaker who is not an analyst or the operator is management.
-- The Q&A starts at the "Questions And Answers" heading, or at the first analyst question when there is no heading.
-- ±21 trading days ≈ one calendar month; day 0 is the call date or the next trading day.
+- Transcripts (including OCR of scanned PDFs) are accurate and speaker labels are correct; anyone who is not an analyst or the operator is management.
+- The Q&A starts at the "Questions and Answers" heading, or at the first analyst question when there is none.
+- ±21 trading days ≈ one month; day 0 is the call date or the next trading day.
 - Each stock moves one-for-one with its benchmark (market-adjusted model).
-- No transaction costs, borrowing costs or position limits in the strategy.
-- Tone is measured from the text only, not from voice.
+- No transaction costs, borrowing costs or position limits in the strategies.
+- Tone is measured from text only, not voice.
 
 ---
 
-## 18. Limitations and next steps
+## 9. Limitations and next steps
 
 **Limitations**
-
-- Small sample today (22 benchmark calls), clustered in the same weeks, so returns are not fully independent.
-- Dictionaries count words: they miss context, sarcasm and negation beyond three words.
-- Prices react mainly to the reported numbers and guidance. Tone is one input among many and does not cause price moves.
-- Yahoo Finance data can be incomplete for delisted stocks.
+- **Small sample:** 92 calls from 12 large companies, clustered in the same weeks, so returns are not fully independent. Results are a first
+  look, not proof, and several ideas were tested.
+- **Words, not meaning:** dictionaries count words and miss context, sarcasm and negation beyond three words.
+- **Daily data:** the press release and the call happen in the same window, so their effects cannot be fully separated.
+- **Not modelled:** guidance surprise, interest rates, sector news and the wider economy also move stocks.
 
 **Next steps**
-
-1. Add the 2023–2024 transcripts (in progress): about 150 calls, including regional vs. large banks around the March 2023 crisis.
-2. **Control for the earnings surprise** (actual vs. consensus EPS from Bloomberg) to test whether tone adds information beyond the numbers.
-3. **Change in tone** against the company's own previous call.
-4. Apply the method to **central bank press conferences** after rate decisions, and compare the daily and weekly market reaction with earnings calls.
-5. Context-aware models (FinBERT, large language models) alongside the dictionary.
-6. Voice features (pauses, hesitation) and news and analyst-note sentiment.
-7. Risk-adjusted strategy evaluation (Sharpe ratio, trading costs, Fama-French factors).
+1. **More calls and sectors**, so each sector and company has a calibrated history.
+2. **Guidance surprise** (next-quarter outlook vs. expectations): the Meta case suggests it drives the first reaction.
+3. **Intraday and after-hours prices** aligned to the call's timestamps, to see the reaction as executives speak.
+4. **Context-aware models** (FinBERT, large language models) alongside the dictionary, and **voice** features (pauses, hesitation).
+5. **Macro and news** sentiment around each call, combined into a single decision-support view.
+6. Risk-adjusted evaluation of strategies (Sharpe ratio, trading costs, Fama-French factors).
 
 ---
 
-## 19. Repository structure and how to run
+## 10. Automated data updates
+
+Adding transcripts and retraining needs **no manual steps and no code**.
+
+```mermaid
+flowchart LR
+    U[Team member uploads PDFs<br/>to transcripts/banks or transcripts/tech] --> P[(Private repository<br/>licensed transcripts)]
+    P -->|push triggers| W[GitHub Action: Update app data]
+    W --> O[OCR for new scanned PDFs<br/>text saved beside each scan]
+    O --> S[run_pipeline.py<br/>score · balance sectors · event study · model]
+    S --> E[eps_surprise.py<br/>Beyond the Beat]
+    E -->|derived numbers only| R[(This repository<br/>data/ folder)]
+    R -->|triggers| G[gap-study.yml<br/>first reaction vs. readjustment]
+    R -->|auto redeploy| A[Streamlit app]
+```
+
+On each upload the workflow (1) converts any new scanned PDF to text once and saves it in the private repository, (2) runs
+`pipeline/run_pipeline.py` on **all** transcripts with `--balance-sectors` (trims the larger sector, first calls outside the other sector's
+date range, then the oldest call of the company with the most calls; the run log lists every call left out) and `--call-dates`,
+(3) runs `pipeline/eps_surprise.py` (Yahoo Finance EPS, with optional Bloomberg overrides in `eps_manual.csv`), and (4) commits the derived
+files to `data/` here. A second workflow in this repository (`.github/workflows/gap-study.yml`) then rebuilds `data/gap_study.csv`.
+Streamlit Cloud redeploys automatically. Every run is logged in the private repository's Actions tab.
+
+**Files in `data/`**
+
+| File | Contents |
+|---|---|
+| `call_sentiment.csv` | One row per call: metadata, every sentiment measure, overall score, signal |
+| `segment_tone.csv` | Tone of each of the 10 segments of every call |
+| `benchmark_sector_tone.csv` | Sector-adjusted tone per call |
+| `prices.csv` | Daily prices used (lets the app work if Yahoo is unavailable) |
+| `event_returns.csv` | Cumulative abnormal returns per call, vs. SPY and vs. the sector ETF |
+| `event_paths.csv` | Daily abnormal returns from −21 to +21 for every call |
+| `gap_study.csv` | Overnight jump and next session per call |
+| `eps_surprise.csv`, `surprise_test.json` | EPS estimate, reported EPS and surprise per call; the Beyond the Beat regressions |
+| `model_results.json`, `model_predictions.csv` | Predictive model results and test-set predictions |
+| `sector_map.csv`, `sector_lexicon.csv`, `peer_groups.csv`, `report_timing.csv` | Team-built reference tables |
+
+**Run the pipeline by hand**
+
+```bash
+pip install -r requirements.txt scikit-learn
+python pipeline/run_pipeline.py --transcripts path/to/transcripts --out data --balance-sectors
+python pipeline/eps_surprise.py --data data
+python pipeline/gap_study.py --data data
+# options: --no-prices (sentiment only), --call-dates call_dates.csv, --extra-prices extra_prices.csv
+```
+
+---
+
+## 11. Repository structure and how to run
 
 ```
-app.py                    page router (Streamlit multipage)
-ui.py                     styling, components, glossary, team section
-data_access.py            cached data loaders
-market.py                 prices (Yahoo or saved file), event-study maths, stock statistics
-sentiment_core.py         transcript parsing and scoring (shared by app, pipeline and notebooks)
-views/                    one file per page: home, analyze, explorer, market_reaction, stocks, method
-pipeline/run_pipeline.py  automated pipeline: steps 1–8
-scripts/make_prices.py    saves a backup price file for offline demos
-features.py               on/off switches for optional sections
-prof_mehmet.py            optional bonus section (see section 13)
-data/                     derived data only (see section 12)
-requirements.txt          app dependencies (the pipeline also needs scikit-learn)
+app.py                     page router (Streamlit multipage, top navigation)
+features.py                on/off switches for optional sections
+ui.py                      styling, components, glossary, team section, references
+data_access.py             cached data loaders (incl. tone vs. the company's usual)
+sentiment_core.py          transcript reading, parsing and scoring (shared by the app and the pipeline)
+ocr.py                     text recognition for scanned PDFs uploaded in the app
+market.py                  prices, event-study maths, stock statistics
+call_story.py              Story mode for an uploaded call
+gap_view.py                first reaction vs. readjustment
+surprise_view.py           Beyond the Beat
+qr_card.py                 QR code on the Analyze page
+prof_mehmet.py             optional bonus section
+views/                     one file per page: story, beyond_beat, analyze, home, explorer, market_reaction, stocks, method
+pipeline/run_pipeline.py   scoring, event study, strategies, model
+pipeline/eps_surprise.py   earnings surprise and the Beyond the Beat test
+pipeline/gap_study.py      overnight jump vs. next session
+scripts/make_prices.py     saves a backup price file for offline demos
+samples/                   three synthetic practice transcripts
+data/                      derived data only (section 10)
+.github/workflows/         gap-study.yml
+requirements.txt, packages.txt   Python and system dependencies (packages.txt installs tesseract and poppler for OCR)
 ```
 
 **Run the app locally**
@@ -494,45 +485,54 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-**Notebooks** (team project folder): run `sentiment_analysis.ipynb`, then `event_study.ipynb`, then `stock_reports.ipynb`, with the transcripts in `transcripts/<dataset>/`.
+---
+
+## 12. Validation and reproducibility
+
+- The app and the pipeline share `sentiment_core.py`, so an uploaded transcript is scored exactly as in the benchmark. The pipeline reproduces
+  the team's research notebooks exactly (maximum difference 0 for every sentiment measure; 100% agreement on signals).
+- Every new transcript layout was tested on real files before being added (company, date, speaker roles and the script/Q&A split checked).
+- OCR output was checked against manual conversion on sample scans (same company, date and speaker turns).
+- The model code was first tested on simulated data with a planted signal, which it recovered (AUC 0.71). The Beyond the Beat regressions were
+  tested the same way before real EPS data was used.
+- Every page was loaded in automated tests after each data update; all counts and dates come from the data, none are typed in.
 
 ---
 
-## 20. Validation and reproducibility
+## 13. Related research
 
-- The app, the pipeline and the notebooks share `sentiment_core.py`. Run on the 22 benchmark transcripts, the automated pipeline reproduces the notebook's results **exactly**: maximum difference 0 for tone, VADER, TextBlob, overall score, tone change, pushback, hedging, progression and sector-adjusted tone; 5.6 × 10⁻¹⁷ (rounding) for conviction; 100% agreement on signals.
-- Uploading a benchmark transcript in the app gives the same scores as the notebook.
-- Before real 2023–2024 data were available, the model code was tested on simulated data with a planted signal, which it recovered (AUC 0.71).
-- Every pipeline run is logged in the private repository's **Actions** tab, with a summary of the calls processed and the model results.
+Our results are consistent with published work on earnings calls:
+
+- **Calls add information beyond the press release, especially the Q&A.** Matsumoto, Pronk & Roelofsen (2011), >10,000 transcripts:
+  both parts of the call add information over the press release, and the discussion is more informative than the presentation.
+  *Ours: tone drops in the Q&A in 58 of 92 calls.*
+- **Tone can matter more than the earnings surprise.** Price, Doran, Peterson & Bliss (2012): call tone predicts abnormal returns and
+  dominates earnings surprises over the 60 trading days after the call. *Ours: Beyond the Beat.*
+- **A change in tone matters most.** Druz, Wagner & Zeckhauser: a "tone surprise" relative to what the firm's performance would predict moves
+  prices, and increases in negativity matter more than decreases. *Ours: tone vs. the company's usual is the strongest signal.*
+- **Voice and real-time reactions.** Mayew & Venkatachalam (2012): vocal cues carry information beyond the words. Larcker & Zakolyukina
+  (2012): language can flag deception, including extreme positive emotion. *Our next steps.*
 
 ---
 
-## 21. References
+## 14. References
 
-All references and links were checked against the original sources.
-
-- Araci, D. (2019). FinBERT: Financial sentiment analysis with pre-trained language models. arXiv:1908.10063. https://doi.org/10.48550/arXiv.1908.10063
 - Bernard, V. L., & Thomas, J. K. (1989). Post-earnings-announcement drift: Delayed price response or risk premium? *Journal of Accounting Research*, 27, 1–36. https://doi.org/10.2307/2491062
 - Brown, S. J., & Warner, J. B. (1985). Using daily stock returns: The case of event studies. *Journal of Financial Economics*, 14(1), 3–31. https://doi.org/10.1016/0304-405X(85)90042-X
-- Hutto, C., & Gilbert, E. (2014). VADER: A parsimonious rule-based model for sentiment analysis of social media text. *Proceedings of the International AAAI Conference on Web and Social Media*, 8(1), 216–225. https://doi.org/10.1609/icwsm.v8i1.14550
+- Druz, M., Petzev, I., Wagner, A. F., & Zeckhauser, R. J. (2015). *Reading managerial tone: How analysts and the market respond to conference calls.* NBER Working Paper 20991. https://www.nber.org/papers/w20991
+- Frankel, R., Johnson, M., & Skinner, D. J. (1999). An empirical examination of conference calls as a voluntary disclosure medium. *Journal of Accounting Research*, 37(1), 133–150.
+- Hutto, C., & Gilbert, E. (2014). VADER: A parsimonious rule-based model for sentiment analysis of social media text. *Proceedings of ICWSM*, 8(1), 216–225. https://doi.org/10.1609/icwsm.v8i1.14550
+- Larcker, D. F., & Zakolyukina, A. A. (2012). Detecting deceptive discussions in conference calls. *Journal of Accounting Research*, 50(2), 495–540. https://doi.org/10.1111/j.1475-679X.2012.00450.x
 - Loughran, T., & McDonald, B. (2011). When is a liability not a liability? Textual analysis, dictionaries, and 10-Ks. *Journal of Finance*, 66(1), 35–65. https://doi.org/10.1111/j.1540-6261.2010.01625.x
 - Loughran-McDonald Master Dictionary with Sentiment Word Lists. Notre Dame Software Repository for Accounting and Finance. https://sraf.nd.edu/loughranmcdonald-master-dictionary/
 - MacKinlay, A. C. (1997). Event studies in economics and finance. *Journal of Economic Literature*, 35(1), 13–39. https://www.jstor.org/stable/2729691
+- Matsumoto, D., Pronk, M., & Roelofsen, E. (2011). What makes conference calls useful? The information content of managers' presentations and analysts' discussion sessions. *The Accounting Review*, 86(4), 1383–1414. https://doi.org/10.2308/accr-10034
+- Mayew, W. J., & Venkatachalam, M. (2012). The power of voice: Managerial affective states and future firm performance. *Journal of Finance*, 67(1), 1–43. https://doi.org/10.1111/j.1540-6261.2011.01705.x
+- Price, S. M., Doran, J. S., Peterson, D. R., & Bliss, B. A. (2012). Earnings conference calls and stock returns: The incremental informativeness of textual tone. *Journal of Banking & Finance*, 36(4), 992–1011.
 - TextBlob documentation. https://textblob.readthedocs.io
-- Yahoo Finance historical prices, accessed with yfinance (open-source Python library, not affiliated with Yahoo; Yahoo's data is intended for personal use). https://github.com/ranaroussi/yfinance
+- Yahoo Finance data, accessed with yfinance (open-source library, not affiliated with Yahoo). https://github.com/ranaroussi/yfinance
 
 ---
 
-*Quanta-Mentals · Group 9 · MMA 823: Analytics for Financial Markets · Smith School of Business, Queen's University*
-
-## Balanced banks vs. tech
-
-The data update runs the pipeline with `--balance-sectors`, so banks and tech have the same number of calls. The larger sector is trimmed: first calls dated outside the other sector's date range, then the oldest call of the company with the most calls. The run log lists every call left out ("Balanced out"). To use every call again, remove `--balance-sectors` from `.github/workflows/update-app.yml` in the private transcripts repo.
-
-## Scanned PDFs on the Analyze page
-
-A scanned PDF (pictures of pages) uploaded on the Analyze page is read with text recognition (OCR): `ocr.py`, using tesseract and poppler from `packages.txt`. A progress bar shows the pages being read (about a minute for a 25-page call); results are kept in memory, at most two files are read at once, and files are limited to 60 pages. To switch it off, set `OCR_UPLOADS = False` in `features.py`; to remove it entirely, delete `ocr.py` and `packages.txt` and the `read_scanned` lines in `views/analyze.py`.
-
-## Beyond the numbers (EPS surprise)
-
-`pipeline/eps_surprise.py` (run by the data update) fetches each call's consensus EPS estimate and reported EPS from Yahoo Finance (Bloomberg numbers can be added in the private repo's `eps_manual.csv`) and tests whether tone adds anything beyond the earnings surprise. `surprise_view.py` shows it on its own page, "Beyond the Beat" (`views/beyond_beat.py`, in the top menu), as a callout under the Short Answer on the story page, as Chapter 4 · Part 3 of the story and as section 04 of the Market reaction page. Switch: `SHOW_SURPRISE_TEST` in `features.py`.
+*Quanta-Mentals · Group 9 · MMA 823: Analytics for Financial Markets · Smith School of Business, Queen's University.
+Student research project, not financial advice. Transcripts are not stored or published here; only derived scores are used.*
