@@ -328,10 +328,11 @@ if getattr(features, 'SHOW_TONE_SURPRISE', False) and 'tone_vs_usual' in data:
                    'Top third minus bottom third of calls, days +2 to +21, before trading costs.', color=ui.OLIVE if spread > 0 else ui.ROSE)
         with k2:
             ui.kpi('Link to the move after the call', f'{rho.correlation:+.2f}',
-                   f'Rank correlation; p-value {rho.pvalue:.2f} ({"unlikely to be luck alone" if rho.pvalue < 0.05 else "could be luck"}).',
+                   f'Rank correlation; p-value {rho.pvalue:.3f} ({"unlikely to be luck alone" if rho.pvalue < 0.05 else "could be luck"}).',
                    color=ui.SKY)
         with k3:
-            ui.kpi('Calls tested', f'{len(su)}', f'From {su["ticker"].nunique()} companies with at least one earlier call in our data.',
+            ui.kpi('Calls compared with their usual', f'{len(su)} of {len(bench)}',
+                   f'From {su["ticker"].nunique()} companies. Each company\'s first call has no earlier call to compare with, so it is left out.',
                    color=ui.PUMPKIN)
         so_what(('A change in the accent may matter more than the accent itself: when a company sounded more upbeat than it usually does, '
                  'its stock tended to do better over the next month. This is our most promising lead, not a proven strategy: the sample is '

@@ -308,7 +308,7 @@ Four regressions are run, so a strict threshold is p < 0.0125.
 - **Predictive model:** 54% accuracy on 2024 calls vs. 55% for the naive baseline (drift target), and 54% vs. 60% for the reaction. No better
   than guessing.
 - **Tone vs. the company's usual:** calls more upbeat than the company's usual beat less-upbeat-than-usual calls by **+3.9%** over days +2 to +21
-  (rank correlation +0.36, p = 0.004, 80 calls).
+  (t-test p = 0.004; rank correlation +0.36, p = 0.001; 80 calls with an earlier call to compare).
 
 **Beyond the Beat**
 - 76 of 91 calls beat the consensus EPS estimate (median surprise about +8%).

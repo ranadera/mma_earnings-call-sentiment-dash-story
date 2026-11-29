@@ -18,8 +18,13 @@ WINDOWS = {'car_day': 'First 2 days (call day and next day)', 'car_drift': 'Afte
 TONES = {'composite': 'Overall tone', 'tone_vs_usual': "Tone vs. the company's usual"}
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
 def load():
+    import data_access
+    return _load(data_access.data_version())
+
+
+@st.cache_data(show_spinner=False)
+def _load(version):
     p, e, c = (os.path.join(DATA, f) for f in ('surprise_test.json', 'eps_surprise.csv', 'event_returns.csv'))
     if not (os.path.exists(p) and os.path.exists(e)):
         return None, None

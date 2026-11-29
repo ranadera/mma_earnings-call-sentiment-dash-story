@@ -23,14 +23,24 @@ from ui import esc
 DATA = os.path.join(os.path.dirname(__file__), 'data')
 
 
-@st.cache_data
 def load():
+    import data_access
+    return _load(data_access.data_version())
+
+
+@st.cache_data
+def _load(version):
     path = os.path.join(DATA, 'gap_study.csv')
     return pd.read_csv(path) if os.path.exists(path) else None
 
 
-@st.cache_data
 def timing_table():
+    import data_access
+    return _timing_table(data_access.data_version())
+
+
+@st.cache_data
+def _timing_table(version):
     path = os.path.join(DATA, 'report_timing.csv')
     return dict(pd.read_csv(path)[['ticker', 'timing']].values) if os.path.exists(path) else {}
 

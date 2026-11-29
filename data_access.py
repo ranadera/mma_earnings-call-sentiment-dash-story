@@ -7,6 +7,15 @@ import streamlit as st
 import sentiment_core as sc
 
 DATA = 'data'
+
+
+def data_version():
+    """Latest modification time of the files in data/. Every cached loader takes it as an argument, so when the data update
+    commits new files the app reloads them at once instead of showing what it loaded earlier."""
+    try:
+        return max(e.stat().st_mtime for e in os.scandir(DATA) if e.is_file())
+    except (OSError, ValueError):
+        return 0.0
 SHORT_NAMES = {
     'AAPL': 'Apple', 'CMA': 'Comerica', 'SIVB': 'SVB Financial',
     'AMD': 'AMD', 'GOOGL': 'Alphabet', 'AMZN': 'Amazon', 'AVGO': 'Broadcom', 'C': 'Citigroup', 'CRWV': 'CoreWeave',
@@ -22,8 +31,12 @@ def lm():
     return sc.load_lm(os.path.join(DATA, 'LM_MasterDictionary.csv'))
 
 
-@st.cache_data
 def benchmark():
+    return _benchmark(data_version())
+
+
+@st.cache_data
+def _benchmark(version):
     b = pd.read_csv(os.path.join(DATA, 'call_sentiment.csv'))
     b = b[b['is_transcript'] == True].copy()
     b['call_date'] = pd.to_datetime(b['call_date'])
@@ -33,7 +46,7 @@ def benchmark():
     if 'lm_tone_sector' not in b and os.path.exists(adj_path):
         adj = pd.read_csv(adj_path)[['call_id', 'lm_tone_sector']]
         b = b.merge(adj, on='call_id', how='left')
-    groups = peer_groups()
+    groups = _peer_groups(version)
     b['group'] = b['ticker'].map(groups).fillna('Other ' + b['sector'].str.lower())
     b['year'] = b['call_date'].dt.year
     b['quarter'] = b['call_date'].dt.to_period('Q').astype(str)
@@ -45,8 +58,12 @@ def benchmark():
     return b
 
 
-@st.cache_data
 def peer_groups():
+    return _peer_groups(data_version())
+
+
+@st.cache_data
+def _peer_groups(version):
     path = os.path.join(DATA, 'peer_groups.csv')
     if not os.path.exists(path):
         return {}
@@ -54,8 +71,12 @@ def peer_groups():
     return dict(zip(g['ticker'].str.upper(), g['group']))
 
 
-@st.cache_data
 def model_results():
+    return _model_results(data_version())
+
+
+@st.cache_data
+def _model_results(version):
     path = os.path.join(DATA, 'model_results.json')
     if not os.path.exists(path):
         return None
@@ -63,19 +84,31 @@ def model_results():
     return json.load(open(path))
 
 
-@st.cache_data
 def segments():
+    return _segments(data_version())
+
+
+@st.cache_data
+def _segments(version):
     path = os.path.join(DATA, 'segment_tone.csv')
     return pd.read_csv(path) if os.path.exists(path) else None
 
 
-@st.cache_data
 def sector_map():
+    return _sector_map(data_version())
+
+
+@st.cache_data
+def _sector_map(version):
     return sc.load_sector_map(os.path.join(DATA, 'sector_map.csv'))
 
 
-@st.cache_data
 def lexicon():
+    return _lexicon(data_version())
+
+
+@st.cache_data
+def _lexicon(version):
     return sc.load_sector_lexicon(os.path.join(DATA, 'sector_lexicon.csv'))
 
 
@@ -84,8 +117,12 @@ def calibrated_sectors(bench, min_calls=3):
     return sorted(counts[counts >= min_calls].index), counts
 
 
-@st.cache_data
 def event_returns(benchmark='SPY'):
+    return _event_returns(benchmark, data_version())
+
+
+@st.cache_data
+def _event_returns(benchmark, version):
     """Saved market-adjusted returns around each call (written by the pipeline). None if prices were not downloaded."""
     path = os.path.join(DATA, 'event_returns.csv')
     if not os.path.exists(path):
