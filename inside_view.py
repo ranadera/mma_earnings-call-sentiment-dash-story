@@ -253,12 +253,16 @@ def page():
         c1, c2, c3 = st.columns(3)
         with c1:
             ui.kpi('Agreement with the dictionary', f'{rho:+.2f}', f'Rank correlation of FinBERT with our overall score (p-value {p:.3f}).', color=ui.AZURE)
-        for col, (y, lab) in zip((c2, c3), [('car_day', 'two-day move'), ('car_drift', 'month after (days +2 to +21)')]):
-            z = x.dropna(subset=[y])
-            r2, p2 = stats.spearmanr(z['finbert_tone'], z[y])
-            with col:
-                ui.kpi(f'FinBERT vs. the {lab.split(" (")[0]}', f'{r2:+.2f}', f'Rank correlation with the stock\'s {lab} against the S&P 500 '
-                       f'(p-value {p2:.2f}).', color=ui.OLIVE if p2 < 0.05 else ui.MUTED)
+        with c2:
+            q = x.dropna(subset=['finbert_presentation', 'finbert_qa_management'])
+            drop = int((q['finbert_qa_management'] < q['finbert_presentation']).sum())
+            ui.kpi('Less positive in the live Q&A', f'{drop} of {len(q)}', 'calls, by FinBERT: management\'s answers read less positive than '
+                   'the script. The dictionary finds the same drop, less often.', color=ui.ROSE)
+        z = x.dropna(subset=['car_day'])
+        r2, p2 = stats.spearmanr(z['finbert_tone'], z['car_day'])
+        with c3:
+            ui.kpi('FinBERT vs. the two-day move', f'{r2:+.2f}', f'Rank correlation with the stock\'s move against the S&P 500 (p-value {p2:.2f}). '
+                   'Reading meaning instead of words does not make tone predictive.', color=ui.OLIVE if p2 < 0.05 else ui.MUTED)
         ch = alt.Chart(x).mark_circle(size=70, opacity=0.75).encode(
             x=alt.X('composite:Q', title='Dictionary overall score'), y=alt.Y('finbert_tone:Q', title='FinBERT tone (P pos − P neg)'),
             color=alt.Color('sector:N', scale=alt.Scale(domain=['Bank', 'Tech'], range=[ui.SMITH_BLUE, ui.GOLD]), legend=alt.Legend(orient='bottom')),
@@ -267,16 +271,18 @@ def page():
         st.altair_chart(ch.properties(height=340, title='Each dot is a call: dictionary vs. FinBERT'), width='stretch')
 
     # 05 test
+    d = d.sort_values(['ticker', 'call_date'])
     ui.section('05 · THE TEST', 'Do any of these predict the stock better than tone vs. the company\'s usual?',
                'Rank correlation of each measure with the stock\'s move against the S&P 500. Several measures are tested, so treat a single '
                'p-value near 0.05 with caution.')
-    d = d.sort_values(['ticker', 'call_date'])
     d['forward_vs_usual'] = d['forward_tone'] - d.groupby('ticker')['forward_tone'].transform(lambda s: s.shift().expanding().mean())
     meas = [('tone_vs_usual', 'Tone vs. the company\'s usual (our main signal)'), ('composite', 'Overall tone'),
             ('forward_tone', 'Tone looking ahead'), ('backward_tone', 'Tone looking back'), ('forward_vs_usual', 'Tone looking ahead vs. usual'),
             ('forward_unc', 'Hedging looking ahead'), ('guidance_raised', 'Guidance items raised'), ('guidance_lowered', 'Guidance items lowered')]
     if 'finbert_tone' in d and d['finbert_tone'].notna().sum() >= 20:
         meas.insert(2, ('finbert_tone', 'FinBERT tone'))
+        d['finbert_vs_usual'] = d['finbert_tone'] - d.groupby('ticker')['finbert_tone'].transform(lambda s: s.shift().expanding().mean())
+        meas.insert(3, ('finbert_vs_usual', 'FinBERT tone vs. the company\'s usual'))
     rows = []
     for c, lab in meas:
         r = {'Measure': lab}
