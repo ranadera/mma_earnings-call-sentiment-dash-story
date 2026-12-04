@@ -47,6 +47,23 @@ and scores transcripts, the automated data pipeline and the derived data. Licens
 
 ---
 
+## Next level (branch `next-level`): inside the call
+
+This branch adds three measures on top of the submitted project. `main` is unchanged.
+
+| Measure | What it does | Where |
+|---|---|---|
+| **Topic-level sentiment** | Every management and analyst sentence is tagged with the topics it touches (revenue and demand, costs, investment and capex, AI, margins, capital returns, economy; for banks also credit quality, rates and net interest income, capital and regulation). Topic keywords live in `data/topics.csv` and can be edited without code. Tone per topic = upbeat minus downbeat finance words per 100 words, management only. | Story mode section "What they talked about"; page **Inside the call** |
+| **Looking ahead vs. looking back** | Each sentence is sorted as forward-looking (outlook, "we expect", next year, a later year) or backward-looking (results, "grew", "last quarter", an earlier year) by counting markers of each. Tone and hedging (uncertainty words) are measured separately for the two. | Story mode section "Looking ahead"; Inside the call |
+| **Guidance read from the transcript** | Forward-looking sentences that give a figure for a known item (revenue, total and operating expenses, capital expenditures, net interest income, charge-off rate, tax rate, margins...) are read into item, period, low, high and unit. The direction is what the company says itself ("increased from our prior range of $30-37 billion", checked against the numbers) or, otherwise, the change against the same item and period on the company's previous call. Analysts' consensus is not included, so this shows whether guidance changed, not whether it beat expectations. | Story mode "Guidance on this call" (with the sentence quoted from the uploaded file); Inside the call |
+| **FinBERT** | ProsusAI/finbert (Araci, 2019), a BERT model trained on financial text, reads each management sentence as a whole: P(positive) - P(negative), averaged per call, per part and for forward vs. backward sentences. It runs in the data update only (too heavy for the app server), with scores cached by sentence hash in the private repository. | Inside the call |
+
+**Code:** `insights.py` (shared by the app and the data update), `pipeline/insights_build.py` (writes `data/call_insights.csv`, `data/topic_tone.csv`, `data/guidance.csv`; numbers only, never transcript text), `inside_view.py`, `views/inside_call.py`. Switch: `SHOW_INSIDE_CALL` in `features.py`.
+
+**First results (92 calls).** Management spends about 16% of its sentences looking ahead and 19% looking back; talk about the future carries nearly twice the hedging (0.96 vs. 0.53 uncertain words per 100). Tech executives sound more upbeat about the future than about the quarter just gone. Guidance was read from 79 of 92 calls; 22 guided items could be compared with earlier guidance (e.g. Meta raised its 2024 capital spending guidance from $30-37 billion to $35-40 billion in April 2024, and the stock fell 10.7% against the market). None of the new measures predicts the stock better than tone compared with the company's usual, which remains the strongest signal; guidance becomes the most promising addition once analysts' consensus can be joined to it.
+
+---
+
 ## 1. The question and the story
 
 **In plain terms.** The results (the "report card") come out first, as a press release. About an hour later the CEO and CFO hold a call:
