@@ -292,3 +292,85 @@ def finbert_scores(texts, model='ProsusAI/finbert', batch_size=32):
             p = torch.softmax(mdl(**enc).logits, dim=-1).numpy()
             out.extend((p[:, pos] - p[:, neg]).tolist())
     return np.array(out)
+
+
+# ------------------------------------------------------------------ the call in brief (quotes only, picked by rules)
+NUMBER_RE = re.compile(r'\$\s?\d|\d\s?%|\d+(?:\.\d+)? ?(?:billion|million|basis points|bps)\b|\brecord\b', re.I)
+WIN_RE = re.compile(r'\b(record|grew|growth|increase[ds]?|up \d|higher|strong|stronger|improv\w+|exceed\w*|beat|outperform\w*|'
+                    r'gain\w*|expand\w*|accelerat\w+|best|all-time)\b', re.I)
+CAUTION_RE = re.compile(r'\b(headwind\w*|pressure\w*|declin\w+|decrease\w*|lower|weak\w*|soft\w*|challeng\w+|uncertain\w*|'
+                        r'risk\w*|slow\w*|down \d|drop\w*|loss\w*|charge\w*|impair\w+|delinquen\w+|elevated|cautious|volatil\w+|'
+                        r'tough|difficult|concern\w*|offset)\b', re.I)
+COSTWORD_RE = re.compile(r'\b(expense\w*|cost\w*|loss\w*|charge-off\w*|charge\w*|provision\w*|severance|restructuring|'
+                         r'delinquen\w+|impair\w+|headcount|nonperforming|non-performing|fraud)\b', re.I)
+UP_RE = re.compile(r'\b(increase[ds]?|increasing|rose|higher|grew|up \d|up \$|elevated|rising)\b', re.I)
+DOWN_RE = re.compile(r'\b(decrease[ds]?|decreasing|declin\w+|lower|fell|down \d|down \$|reduc\w+|improv\w+|compared with a net loss)\b', re.I)
+SMALLTALK_RE = re.compile(r'^(thank|thanks|good (morning|afternoon|evening)|hi\b|hello|great question|sure\b|yes\b|okay|ok\b|'
+                          r'operator|with that|i\'ll now|let me (now )?turn|i will now|please go ahead)', re.I)
+
+
+def _pick(cands, n, used_topics, seen):
+    out = []
+    for _, r in cands.iterrows():
+        key = r['text'][:60].lower()
+        first = r['topics'][0] if r['topics'] else ''
+        if key in seen or (first and first in used_topics):
+            continue
+        out.append(r)
+        seen.add(key)
+        if first:
+            used_topics.add(first)
+        if len(out) == n:
+            break
+    return out
+
+
+def brief(sents, guide=None, n=3):
+    """The call in brief, from management's own sentences: wins, cautions, outlook and one line per main topic.
+
+    Rules: management only; 10-60 words; no greetings or hand-offs. Wins: more upbeat than downbeat finance words,
+    a 'win' word (record, grew, improved...) and preferably a figure, about results (not the outlook). Cautions:
+    more downbeat or hedging words than upbeat ones, or a 'caution' word (headwind, pressure, decline...). Outlook:
+    forward-looking sentences, guidance first. At most one sentence per topic in each list, so the brief covers ground."""
+    m = sents[(sents['role'] == 'management') & sents['n_words'].between(10, 60)].copy()
+    m = m[~m['text'].str.strip().str.match(SMALLTALK_RE)]
+    if m.empty:
+        return {'wins': [], 'cautions': [], 'outlook': [], 'areas': []}
+    m['has_num'] = m['text'].str.contains(NUMBER_RE)
+    m['win_w'] = m['text'].str.count(WIN_RE)
+    m['cau_w'] = m['text'].str.count(CAUTION_RE)
+    m['net'] = m['pos'] - m['neg']
+    cost = m['text'].str.contains(COSTWORD_RE)
+    cost_up = cost & m['text'].str.contains(UP_RE) & ~m['text'].str.contains(DOWN_RE)    # costs or losses rising: a caution
+    cost_down = cost & m['text'].str.contains(DOWN_RE) & ~m['text'].str.contains(UP_RE)  # costs or losses falling: good news
+    win = m[(m['orientation'] != 'forward') & (((m['net'] > 0) & (m['win_w'] > 0) & ~cost_up) | (cost_down & m['has_num']))].copy()
+    win['score'] = win['net'] + win['win_w'] + 2 * win['has_num']
+    cau = m[((((m['neg'] + 0.5 * m['unc']) > m['pos']) & ((m['neg'] > 0) | (m['cau_w'] > 0))) | cost_up) & ~cost_down].copy()
+    cau['score'] = m['neg'] + 0.5 * m['unc'] - m['pos'] + cau['cau_w'] + m['has_num'] + 2 * cost_up
+    fwd = m[m['orientation'] == 'forward'].copy()
+    fwd['score'] = 3 * fwd['has_num'] + fwd['text'].str.contains(r'\b(?:expect|guidance|outlook|target)', case=False) * 2
+    seen = set()
+    wins = _pick(win.sort_values(['score', 'n_words'], ascending=[False, True]), n, set(), seen)
+    cautions = _pick(cau.sort_values(['score', 'n_words'], ascending=[False, True]), n, set(), seen)
+    outlook = []
+    if guide is not None and len(guide):
+        for _, g in guide.head(n).iterrows():
+            row = m[m['text'] == g['text']]
+            outlook.append(row.iloc[0] if len(row) else pd.Series({'text': g['text'], 'speaker': '', 'topics': []}))
+            seen.add(g['text'][:60].lower())
+    if len(outlook) < n:
+        outlook += _pick(fwd.sort_values(['score', 'n_words'], ascending=[False, True]), n - len(outlook), set(), seen)
+    areas = []
+    talk = m.explode('topics').dropna(subset=['topics'])
+    counts = talk['topics'].value_counts()
+    for topic in counts.index:
+        g = talk[talk['topics'] == topic]
+        g = g[~g['text'].str[:60].str.lower().isin(seen)]
+        if len(g) < 3:
+            continue
+        g = g.assign(score=3 * g['has_num'] + g['win_w'] + g['cau_w'] + (g['pos'] + g['neg']) * 0.5).sort_values(['score', 'n_words'], ascending=[False, True])
+        areas.append({'topic': topic, 'count': int(counts[topic]), 'row': g.iloc[0]})
+        seen.add(g.iloc[0]['text'][:60].lower())   # each sentence used once across areas
+        if len(areas) == 5:
+            break
+    return {'wins': wins, 'cautions': cautions, 'outlook': outlook, 'areas': areas}

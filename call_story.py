@@ -131,6 +131,12 @@ def render(*, company, ticker, call_date, scored, res, peers, peer_word, lm, neu
     st.markdown(f'<div class="cs-head"><div class="k">THE STORY OF THIS CALL IN ONE SENTENCE</div><div class="h">{headline}.</div></div>',
                 unsafe_allow_html=True)
 
+    # ---- the call in brief (switch: SHOW_CALL_BRIEF)
+    import features as _f
+    if getattr(_f, 'SHOW_CALL_BRIEF', False):
+        import inside_view
+        inside_view.brief_section(_ch, company=company, call_date=call_date, scored=scored, sector=sector, lm=lm, neutral=neutral)
+
     # ---- 1. what happened
     words = int(scored['n_words'].sum())
     by_part = scored.groupby('part')['n_words'].sum()

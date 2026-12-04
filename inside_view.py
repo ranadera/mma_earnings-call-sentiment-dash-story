@@ -297,3 +297,43 @@ def page():
     ui.note('<b>What it means:</b> the new measures describe a call much better: what was discussed, how the future was framed and which '
             'guidance moved. None of them predicts the stock better than <b>tone compared with the company\'s usual</b>, which remains our '
             'strongest signal. Guidance is the most promising addition once analysts\' consensus can be added to it.')
+
+
+# ------------------------------------------------------------------ the call in brief (Story mode, top)
+BRIEF_CSS = """<style>
+.qb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:6px 0 14px}
+.qb-col{background:#fff;border:1px solid #E3E7EE;border-radius:10px;padding:12px 16px}
+.qb-col h4{margin:0 0 8px;font-size:.95rem;letter-spacing:.06em;color:var(--c)}
+.qb-col ul{margin:0;padding-left:18px}.qb-col li{margin:0 0 8px;line-height:1.45;font-size:.93rem}
+.qb-col .who{color:#6B7486;font-size:.8rem}
+</style>"""
+
+
+def brief_section(chapter, *, company, call_date, scored, sector, lm, neutral):
+    topics = ins.topics_for_sector(ins.load_topics(), sector)
+    year = call_date.year if call_date else None
+    s = ins.sentences(scored, lm, neutral, topics, year)
+    if s.empty or (s['role'] == 'management').sum() < 10:
+        return
+    b = ins.brief(s, ins.guidance(s, year))
+    if not (b['wins'] or b['cautions'] or b['outlook']):
+        return
+    chapter('THE CALL IN BRIEF', f'What {esc(company)} reported, where it was cautious, and what it expects',
+            'Management\'s own sentences, quoted word for word and picked by fixed rules, not written by AI: <b>wins</b> are upbeat '
+            'statements about results, <b>cautions</b> are downbeat or hedged ones (rising costs and losses count here), and the '
+            '<b>outlook</b> is the guidance and other forward-looking statements. Check them against the full transcript.')
+
+    def items(rows):
+        if not rows:
+            return '<li><span class="who">Nothing clear-cut found.</span></li>'
+        return ''.join(f'<li>“{esc(r["text"])}”' + (f' <span class="who">{esc(r["speaker"])}</span>' if r.get('speaker') else '') + '</li>'
+                       for r in rows)
+    st.markdown(BRIEF_CSS + '<div class="qb-grid">'
+                f'<div class="qb-col" style="--c:{ui.OLIVE}"><h4>WINS</h4><ul>{items(b["wins"])}</ul></div>'
+                f'<div class="qb-col" style="--c:{ui.ROSE}"><h4>CAUTIONS</h4><ul>{items(b["cautions"])}</ul></div>'
+                f'<div class="qb-col" style="--c:{ui.AZURE}"><h4>OUTLOOK</h4><ul>{items(b["outlook"])}</ul></div></div>',
+                unsafe_allow_html=True)
+    if b['areas']:
+        st.dataframe(pd.DataFrame([{'Area': a['topic'], 'What management said': a['row']['text']} for a in b['areas']]),
+                     hide_index=True, width='stretch', column_config={'What management said': st.column_config.TextColumn(width='large')})
+        st.caption('By area: the most informative sentence on each of the topics management discussed most.')

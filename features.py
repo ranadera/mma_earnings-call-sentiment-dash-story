@@ -44,3 +44,7 @@ SHOW_SURPRISE_TEST = True
 # (data/call_insights.csv, topic_tone.csv, guidance.csv from pipeline/insights_build.py). Adds two Story mode sections
 # on the Analyze page and the 'Inside the call' page.
 SHOW_INSIDE_CALL = True
+
+# 'The call in brief' at the top of Story mode: wins, cautions, outlook and one line per area, quoted from the transcript
+# and picked by fixed rules (insights.brief). Needs SHOW_INSIDE_CALL's module but can be switched on its own.
+SHOW_CALL_BRIEF = True
