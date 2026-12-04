@@ -324,6 +324,8 @@ def brief_section(chapter, *, company, call_date, scored, sector, lm, neutral):
             'Management\'s own sentences, quoted word for word and picked by fixed rules, not written by AI: <b>wins</b> are upbeat '
             'statements about results, <b>cautions</b> are downbeat or hedged ones (rising costs and losses count here), and the '
             '<b>outlook</b> is the guidance and other forward-looking statements. Check them against the full transcript.')
+    import ai_summary
+    ai_summary.render(company, call_date, scored, ui)
 
     def items(rows):
         if not rows:

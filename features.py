@@ -48,3 +48,11 @@ SHOW_INSIDE_CALL = True
 # 'The call in brief' at the top of Story mode: wins, cautions, outlook and one line per area, quoted from the transcript
 # and picked by fixed rules (insights.brief). Needs SHOW_INSIDE_CALL's module but can be switched on its own.
 SHOW_CALL_BRIEF = True
+
+# AI-written summary of an uploaded call (button in 'The call in brief'). Needs ANTHROPIC_API_KEY in the app's
+# Streamlit secrets; without it the button does not appear. Cost guards are explained in ai_summary.py.
+AI_SUMMARY = True
+AI_MODEL = 'claude-haiku-5-5'      # cheapest Claude model
+AI_DAILY_LIMIT = 100               # summaries per day for the whole app (worst case about $0.15 a day)
+AI_SESSION_LIMIT = 5               # summaries per visitor
+AI_MAX_INPUT_WORDS = 14000         # transcript words sent at most (a typical call is 7,000-9,000)

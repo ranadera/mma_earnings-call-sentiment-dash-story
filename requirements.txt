@@ -9,3 +9,4 @@ textblob>=0.17
 pysentiment2>=0.1
 yfinance>=0.2.50
 segno>=1.6
+anthropic>=0.40
