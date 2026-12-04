@@ -1,0 +1,11 @@
+topic,sector,keywords,meaning
+Revenue & demand,All,"revenue|revenues|sales|demand|customer|customers|advertis\w*|users|subscriber\w*|subscription\w*|bookings|orders|pricing|top line|top-line",What customers are buying and how fast sales grow
+Costs & expenses,All,"expense|expenses|costs|cost|headcount|efficiency|opex|operating expenses|restructuring|severance|legal",How much the company is spending to run the business
+Investment & capex,All,"capital expenditure\w*|capex|infrastructure|data cent\w+|servers|capacity|investment|investments|investing|invest",Money going into long-term assets like data centres
+AI,Tech,"ai|artificial intelligence|generative|gen ai|genai|llama|gpu|gpus|copilot|gemini|machine learning|large language|llm|llms|accelerat\w+ computing|inference|training",Artificial intelligence products and spending
+Margins & profit,All,"margin|margins|profitab\w*|operating income|net income|earnings per share|eps|bottom line|profit|profits",How much of each dollar of sales becomes profit
+Capital returns,All,"buyback|buybacks|repurchase\w*|dividend|dividends|share count|capital return\w*|return capital",Money handed back to shareholders
+Credit quality,Bank,"credit quality|charge-off\w*|charge off\w*|provision\w*|reserve build|reserve release|allowance|delinquenc\w*|nonperforming|non-performing|criticized|credit losses|defaults",Whether borrowers are repaying their loans
+Rates & net interest income,Bank,"net interest income|nii|net interest margin|nim|interest rate\w*|rate cut\w*|rate hike\w*|deposit\w*|funding|yield\w*|loan growth|loans",What the bank earns on loans versus pays on deposits
+Capital & regulation,Bank,"cet1|capital ratio\w*|basel|regulat\w*|stress test\w*|scb|stress capital buffer|capital requirement\w*|liquidity",How much safety capital the bank must hold
+Economy & macro,All,"economy|economic|macro\w*|consumer\w*|inflation|recession|unemployment|geopolitic\w*|tariff\w*|uncertain environment|soft landing",The wider economy and outside risks

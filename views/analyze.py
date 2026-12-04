@@ -356,7 +356,7 @@ if mode != 'Full analysis':
         story_reaction = mk.call_reaction(ticker, call_date, detected)
     call_story.render(company=company, ticker=ticker, call_date=call_date, scored=scored, res=res, peers=peers, peer_word=peer_word,
                       lm=da.lm(), neutral=sc.neutral_terms(lexicon, lex_sector), reaction=story_reaction,
-                      market_section=market_section)
+                      market_section=market_section, sector=lex_sector)
     if features.SHOW_PROF_MEHMET:
         import prof_mehmet
         prof_mehmet.render(res, peer_word, lex_sector,

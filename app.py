@@ -32,6 +32,8 @@ def new_analysis():
 
 pages = {
     '': [st.Page('views/story.py', title='The story', icon=':material/auto_stories:', default=True),
+         *([st.Page('views/inside_call.py', title='Inside the call', icon=':material/manage_search:', url_path='inside-the-call')]
+           if getattr(features, 'SHOW_INSIDE_CALL', False) else []),
          *([st.Page('views/beyond_beat.py', title='Beyond the Beat', icon=':material/insights:', url_path='beyond-the-beat')]
            if getattr(features, 'SHOW_SURPRISE_TEST', False) else []),
          analyze_page,

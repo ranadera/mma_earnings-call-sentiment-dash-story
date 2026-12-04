@@ -39,3 +39,8 @@ OCR_UPLOADS = False   # off for the demo: scans show a quick message instead of 
 # 'Beyond the numbers': EPS surprise vs. tone (Market reaction page section and a story chapter).
 # Needs data/eps_surprise.csv and data/surprise_test.json from pipeline/eps_surprise.py.
 SHOW_SURPRISE_TEST = True
+
+# 'Inside the call': topic-level sentiment, looking ahead vs. back, guidance read from the transcript, and FinBERT
+# (data/call_insights.csv, topic_tone.csv, guidance.csv from pipeline/insights_build.py). Adds two Story mode sections
+# on the Analyze page and the 'Inside the call' page.
+SHOW_INSIDE_CALL = True

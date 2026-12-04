@@ -105,7 +105,7 @@ def _vs_usual(company, ticker, call_date, res):
                 unsafe_allow_html=True)
 
 
-def render(*, company, ticker, call_date, scored, res, peers, peer_word, lm, neutral, reaction, market_section=None):
+def render(*, company, ticker, call_date, scored, res, peers, peer_word, lm, neutral, reaction, market_section=None, sector=None):
     """reaction: dict from market.call_reaction (may contain 'error')."""
     st.markdown(CSS, unsafe_allow_html=True)
     st.session_state['_cs_n'] = 0
@@ -236,6 +236,11 @@ def render(*, company, ticker, call_date, scored, res, peers, peer_word, lm, neu
             st.markdown(f'<div class="cs-quotes" style="grid-template-columns:1fr"><div class="cs-q" style="--c:{ui.PUMPKIN}">'
                         f'<div class="k">THE TOUGHEST QUESTION</div><blockquote>“{esc(_trim(best))}”</blockquote>'
                         f'<div class="who">{esc(toughest["speaker"] or "Analyst")}</div></div></div>', unsafe_allow_html=True)
+
+    import features
+    if getattr(features, 'SHOW_INSIDE_CALL', False):
+        import inside_view
+        inside_view.call_section(_ch, company=company, ticker=ticker, call_date=call_date, scored=scored, sector=sector, lm=lm, neutral=neutral)
 
     # ---- 6. the market: the full event study, same as in Full analysis (the core deliverable)
     _ch('6 · THE MARKET', 'How the stock moved around this call',
