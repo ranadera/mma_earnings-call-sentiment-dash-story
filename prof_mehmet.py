@@ -17,23 +17,23 @@ CSS = """<style>
 .pm-head .k { color:#5B6475; font-weight:900; font-size:11.5px; letter-spacing:.12em; }
 .pm-sub { display:inline-block; background:#B90E31; color:#fff; font-weight:900; font-size:10.5px; letter-spacing:.12em;
   padding:3px 8px; border-radius:3px; }
-.pm-card { background:#002452; border-radius:10px; padding:18px 20px; border-bottom:4px solid #FABD0F; color:#E8EDF6; }
+.pm-card { background:#3B1E54; border-radius:10px; padding:18px 20px; border-bottom:4px solid #F28B5B; color:#E8EDF6; }
 .pm-top { display:flex; align-items:center; gap:14px; margin-bottom:12px; }
-.pm-av { width:52px; height:52px; border-radius:50%; background:#FABD0F; color:#002452; font-weight:900; font-size:18px;
+.pm-av { width:52px; height:52px; border-radius:50%; background:#F28B5B; color:#3B1E54; font-weight:900; font-size:18px;
   display:flex; align-items:center; justify-content:center; flex:none; }
 .pm-top h4 { margin:0; color:#fff; font-size:19px; font-weight:900; padding:0; }
 .pm-top .s { color:#AFC0DA; font-size:12.5px; }
-.pm-verdict { background:rgba(255,255,255,.07); border-left:4px solid #FABD0F; border-radius:0 6px 6px 0; padding:10px 14px;
+.pm-verdict { background:rgba(255,255,255,.07); border-left:4px solid #F28B5B; border-radius:0 6px 6px 0; padding:10px 14px;
   font-size:16px; line-height:1.5; color:#fff; margin-bottom:12px; }
 .pm-card ul { margin:0 0 10px 18px; padding:0; }
 .pm-card li { font-size:14.3px; line-height:1.55; margin-bottom:6px; color:#E8EDF6; }
-.pm-card b { color:#FABD0F; }
+.pm-card b { color:#F28B5B; }
 .pm-meter { margin:8px 0 12px; }
 .pm-meter .lbl { font-size:11.5px; font-weight:900; letter-spacing:.1em; color:#AFC0DA; margin-bottom:4px; }
-.pm-bar { position:relative; height:12px; border-radius:6px; background:linear-gradient(90deg,#3B7CC4 0%,#FABD0F 60%,#B90E31 100%); }
-.pm-pin { position:absolute; top:-5px; width:4px; height:22px; background:#fff; border-radius:2px; box-shadow:0 0 0 2px #002452; }
+.pm-bar { position:relative; height:12px; border-radius:6px; background:linear-gradient(90deg,#3B7CC4 0%,#F28B5B 60%,#B90E31 100%); }
+.pm-pin { position:absolute; top:-5px; width:4px; height:22px; background:#fff; border-radius:2px; box-shadow:0 0 0 2px #3B1E54; }
 .pm-scale { display:flex; justify-content:space-between; font-size:11.5px; color:#AFC0DA; margin-top:4px; }
-.pm-hw { background:rgba(250,189,15,.12); border-radius:6px; padding:9px 12px; font-size:13.8px; color:#fff; }
+.pm-hw { background:rgba(242,139,91,.12); border-radius:6px; padding:9px 12px; font-size:13.8px; color:#fff; }
 .pm-disc { color:#5B6475; font-size:12px; margin-top:8px; line-height:1.45; }
 </style>"""
 

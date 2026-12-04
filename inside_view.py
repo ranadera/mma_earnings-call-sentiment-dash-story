@@ -82,8 +82,9 @@ def call_section(chapter, *, company, ticker, call_date, scored, sector, lm, neu
         d = tt.head(8).copy()
         d['mood'] = np.where(d['tone'] >= 1, 'Upbeat', np.where(d['tone'] <= 0, 'Cautious', 'Mixed'))
         d['usual'] = d['topic'].map(avg['share']) if avg is not None else np.nan
-        bars = alt.Chart(d).mark_bar(cornerRadiusEnd=4, height=18).encode(
-            y=alt.Y('topic:N', sort=list(d['topic']), title=None, axis=alt.Axis(labelLimit=220, labelFontSize=12)),
+        bars = alt.Chart(d).mark_bar(cornerRadiusEnd=4).encode(
+            y=alt.Y('topic:N', sort=list(d['topic']), title=None, scale=alt.Scale(paddingInner=0.3),
+                    axis=alt.Axis(labelLimit=220, labelFontSize=12, labelOverlap=False)),
             x=alt.X('share:Q', title='Share of what management said', axis=alt.Axis(format='%')),
             color=alt.Color('mood:N', scale=alt.Scale(domain=['Upbeat', 'Mixed', 'Cautious'], range=[ui.OLIVE, ui.SKY, ui.ROSE]),
                             legend=alt.Legend(title='Mood on the topic', orient='bottom')),
@@ -94,7 +95,7 @@ def call_section(chapter, *, company, ticker, call_date, scored, sector, lm, neu
             layers.append(alt.Chart(d.dropna(subset=['usual'])).mark_tick(color=ui.SMITH_BLUE, thickness=2, size=22).encode(
                 y=alt.Y('topic:N', sort=list(d['topic'])), x='usual:Q',
                 tooltip=[alt.Tooltip('usual:Q', title=f'Typical {sector.lower()} call', format='.0%')]))
-        st.altair_chart(alt.layer(*layers).properties(height=36 * len(d) + 40), width='stretch')
+        st.altair_chart(alt.layer(*layers).properties(height=alt.Step(32)), width='stretch')
         if avg is not None:
             st.caption(f'Dark tick: the typical share for {sector.lower()} calls in our study. A topic can appear in several bars, '
                        'because one sentence can touch more than one topic.')
@@ -186,14 +187,15 @@ def page():
         if a.empty:
             continue
         a['mood'] = np.where(a['tone'] >= 1, 'Upbeat', np.where(a['tone'] <= 0, 'Cautious', 'Mixed'))
-        ch = alt.Chart(a).mark_bar(cornerRadiusEnd=4, height=16).encode(
-            y=alt.Y('topic:N', sort=list(a['topic']), title=None, axis=alt.Axis(labelLimit=200)),
+        ch = alt.Chart(a).mark_bar(cornerRadiusEnd=4).encode(
+            y=alt.Y('topic:N', sort=list(a['topic']), title=None, scale=alt.Scale(paddingInner=0.3),
+                    axis=alt.Axis(labelLimit=200, labelOverlap=False)),
             x=alt.X('share:Q', title='Average share of management talk', axis=alt.Axis(format='%')),
             color=alt.Color('mood:N', scale=alt.Scale(domain=['Upbeat', 'Mixed', 'Cautious'], range=[ui.OLIVE, ui.SKY, ui.ROSE]),
                             legend=alt.Legend(title='Mood', orient='bottom')),
             tooltip=['topic:N', alt.Tooltip('share:Q', format='.0%', title='Share of talk'), alt.Tooltip('tone:Q', format='+.2f', title='Tone'),
                      alt.Tooltip('calls:Q', title='Calls')])
-        col.altair_chart(ch.properties(height=32 * len(a) + 50, title=f'{sec} calls'), width='stretch')
+        col.altair_chart(ch.properties(height=alt.Step(30), title=f'{sec} calls'), width='stretch')
 
     # 02 looking ahead
     ui.section('02 · LOOKING AHEAD', 'Executives mostly talk about the past, and hedge the future',

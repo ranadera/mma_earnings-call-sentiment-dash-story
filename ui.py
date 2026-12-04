@@ -4,11 +4,14 @@ import html
 import altair as alt
 import streamlit as st
 
-SMITH_BLUE, AZURE, SKY, OCEAN, MINT = '#002452', '#1D5FB4', '#3B7CC4', '#FABD0F', '#FABD0F'
-GOLD, RED = '#FABD0F', '#B90E31'
+# Next-level edition colours: deep plum and coral (the submitted version on main uses Queen's navy #002452 and gold #FABD0F).
+# The names are kept so every page picks up the new scheme; green and red still mean upbeat and cautious.
+SMITH_BLUE, AZURE, SKY, OCEAN, MINT = '#3B1E54', '#6D3FA8', '#9C7BD0', '#F28B5B', '#F28B5B'
+GOLD, RED = '#F28B5B', '#B90E31'
+EDITION = 'NEXT LEVEL'
 ROSE, OLIVE, PUMPKIN, INK, MUTED, LINE, TINT = '#B90E31', '#2F7D32', '#C46A00', '#1A2233', '#5B6475', '#E2E6EC', '#F5F7FA'
 SIGNAL_COLORS = {'Positive': OLIVE, 'Neutral': '#858E9F', 'Negative': ROSE}
-SECTOR_PALETTE = [SMITH_BLUE, '#D19A00', '#6B4FBB', '#0E8A7E', '#A0522D', '#5A6B8C']
+SECTOR_PALETTE = [SMITH_BLUE, '#E07040', '#0E8A7E', '#6D3FA8', '#A0522D', '#5A6B8C']
 
 GLOSSARY = {
     'Earnings call': 'A quarterly conference call where a company presents its results, followed by questions from analysts who cover the stock.',
@@ -61,14 +64,14 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stSidebar"], .stMa
 /* top navigation bar */
 header[data-testid="stHeader"] {{ background: {SMITH_BLUE}; border-bottom: 4px solid {GOLD}; height: 62px; }}
 header[data-testid="stHeader"] [data-testid="stToolbar"] {{ height: 58px; }}
-header[data-testid="stHeader"] [data-testid="stToolbar"]::before {{ content: "QUANTA-MENTALS"; color: #fff; font-weight: 900; letter-spacing: .14em;
+header[data-testid="stHeader"] [data-testid="stToolbar"]::before {{ content: "QUANTA-MENTALS · NEXT LEVEL"; color: #fff; font-weight: 900; letter-spacing: .14em;
   font-size: 14px; padding: 0 18px 0 20px; margin-right: 4px; border-right: 1px solid rgba(255,255,255,.22); white-space: nowrap; align-self: center; }}
 [data-testid="stTopNavLink"] {{ border-radius: 4px; padding: 6px 10px !important; }}
 [data-testid="stTopNav"] span, [data-testid="stTopNav"] svg {{ color: #C9D3E6 !important; fill: #C9D3E6; }}
 [data-testid="stTopNavLink"] span {{ font-weight: 700; font-size: 13.5px; }}
 [data-testid="stTopNavLink"]:hover {{ background: rgba(255,255,255,.08) !important; }}
 [data-testid="stTopNavLink"]:hover span {{ color: #fff !important; }}
-[data-testid="stTopNavLink"][aria-current="page"], [data-testid="stTopNavLink"].active {{ background: rgba(250,189,15,.14) !important; box-shadow: inset 0 -3px 0 {GOLD}; }}
+[data-testid="stTopNavLink"][aria-current="page"], [data-testid="stTopNavLink"].active {{ background: rgba(242,139,91,.14) !important; box-shadow: inset 0 -3px 0 {GOLD}; }}
 [data-testid="stTopNavLink"][aria-current="page"] span {{ color: {GOLD} !important; }}
 [data-testid="stSidebarCollapsedControl"] button, [data-testid="stExpandSidebarButton"] {{ color: #fff !important; }}
 header[data-testid="stHeader"] button, header[data-testid="stHeader"] button svg,
@@ -117,7 +120,7 @@ h1, h2, h3 {{ color: {SMITH_BLUE}; font-weight: 900 !important; letter-spacing: 
 .qm-term {{ border-bottom: 1.5px dotted {AZURE}; cursor: help; position: relative; white-space: nowrap; }}
 .qm-term:hover::after, .qm-term:focus::after {{ content: attr(data-tip); position: absolute; left: 0; top: 135%; z-index: 50; width: 280px; white-space: normal;
   background: {SMITH_BLUE}; color: #fff; font-size: 13px; font-weight: 400; line-height: 1.45; padding: 10px 12px; border-radius: 6px;
-  border-top: 3px solid {GOLD}; box-shadow: 0 8px 24px rgba(0,36,82,.25); text-transform: none; letter-spacing: 0; }}
+  border-top: 3px solid {GOLD}; box-shadow: 0 8px 24px rgba(59,30,84,.25); text-transform: none; letter-spacing: 0; }}
 .qm-note {{ background: {TINT}; border-radius: 6px; padding: 12px 16px; color: {INK}; font-size: 14px; line-height: 1.55; margin: 8px 0; }}
 .qm-note b {{ color: {SMITH_BLUE}; }}
 .qm-warn {{ background: #FFF8E6; border-left: 4px solid {GOLD}; border-radius: 0 6px 6px 0; padding: 11px 15px; color: {INK}; font-size: 14px; margin: 8px 0; }}
@@ -135,7 +138,7 @@ h1, h2, h3 {{ color: {SMITH_BLUE}; font-weight: 900 !important; letter-spacing: 
 a.qm-tile {{ display: flex; flex-direction: column; gap: 6px; background: {SMITH_BLUE}; color: #fff !important; text-decoration: none !important;
   border-radius: 8px; padding: 16px 16px 14px; position: relative; border-bottom: 4px solid transparent;
   transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; min-height: 128px; }}
-a.qm-tile:hover {{ transform: translateY(-3px); box-shadow: 0 10px 22px rgba(0,36,82,.22); border-bottom-color: {GOLD}; }}
+a.qm-tile:hover {{ transform: translateY(-3px); box-shadow: 0 10px 22px rgba(59,30,84,.22); border-bottom-color: {GOLD}; }}
 a.qm-tile .qm-ic {{ color: {GOLD}; }}
 a.qm-tile .t {{ font-weight: 900; font-size: 16px; color: #fff; }}
 a.qm-tile .d {{ font-size: 12.8px; line-height: 1.4; color: #C9D3E6; }}

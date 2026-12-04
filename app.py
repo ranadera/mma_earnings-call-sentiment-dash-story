@@ -11,7 +11,7 @@ import features
 # Streamlit Cloud can keep an older copy of features.py in memory after an update; reload it so new switches are always seen.
 importlib.reload(features)
 
-st.set_page_config(page_title='Quanta-Mentals · Earnings Call Sentiment', page_icon=':material/insights:', layout='wide')
+st.set_page_config(page_title='Quanta-Mentals · Next level', page_icon=':material/insights:', layout='wide')
 
 import ui
 
